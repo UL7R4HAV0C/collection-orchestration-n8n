@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prem's Collections Journey — Agentic Orchestration</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg2: #f5f4f0;
+    --bg3: #eeecea;
+    --text: #1a1a18;
+    --text2: #5a5a56;
+    --text3: #8a8a84;
+    --border: rgba(0,0,0,0.12);
+    --border2: rgba(0,0,0,0.20);
+    --card-bg: #ffffff;
+    --success-bg: #eaf3de;
+    --success-text: #27500a;
+    --success-border: #3b6d11;
+    --warn-bg: #faeeda;
+    --warn-text: #633806;
+    --warn-border: #854f0b;
+    --info-bg: #e6f1fb;
+    --info-text: #0c447c;
+    --info-border: #185fa5;
+    --mono: 'SFMono-Regular', 'Consolas', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a;
+      --bg2: #252523;
+      --bg3: #2e2e2b;
+      --text: #e8e6df;
+      --text2: #a8a69f;
+      --text3: #6a6a64;
+      --border: rgba(255,255,255,0.10);
+      --border2: rgba(255,255,255,0.18);
+      --card-bg: #252523;
+      --success-bg: #173404;
+      --success-text: #c0dd97;
+      --success-border: #3b6d11;
+      --warn-bg: #412402;
+      --warn-text: #fac775;
+      --warn-border: #ba7517;
+      --info-bg: #042c53;
+      --info-text: #b5d4f4;
+      --info-border: #185fa5;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0;
+  }
+  .page {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 40px 24px 60px;
+  }
+  .header {
+    margin-bottom: 32px;
+  }
+  .header-eyebrow {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 8px;
+  }
+  .header-title {
+    font-size: 24px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 8px;
+    line-height: 1.3;
+  }
+  .header-sub {
+    font-size: 14px;
+    color: var(--text2);
+    line-height: 1.6;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 28px;
+  }
+  .lp {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 100px;
+    border: 1px solid;
+  }
+  .lp-ma { background:#EEEDFE; color:#3C3489; border-color:#AFA9EC; }
+  .lp-hi { background:#FAECE7; color:#71280F; border-color:#F0997B; }
+  .lp-tu { background:#E1F5EE; color:#085041; border-color:#5DCAA5; }
+  .lp-pa { background:#FAEEDA; color:#633806; border-color:#EF9F27; }
+  @media (prefers-color-scheme: dark) {
+    .lp-ma { background:#26215C; color:#CECBF6; border-color:#534AB7; }
+    .lp-hi { background:#4A1B0C; color:#F5C4B3; border-color:#993C1D; }
+    .lp-tu { background:#04342C; color:#9FE1CB; border-color:#0F6E56; }
+    .lp-pa { background:#412402; color:#FAC775; border-color:#BA7517; }
+  }
+  /* Timeline */
+  .tl { display:flex; align-items:center; margin-bottom:24px; overflow-x:auto; padding-bottom:6px; scrollbar-width:thin; }
+  .tl::-webkit-scrollbar { height: 3px; }
+  .tl::-webkit-scrollbar-track { background: var(--bg2); }
+  .tl::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+  .ts { display:flex; flex-direction:column; align-items:center; gap:5px; cursor:pointer; min-width:50px; flex:1; }
+  .ts:hover .td { border-color: var(--accent, #0F6E56); }
+  .td {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 2px solid var(--border2);
+    background: var(--card-bg);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 600;
+    color: var(--text3);
+    transition: all .2s;
+    flex-shrink: 0; position: relative; z-index: 1;
+  }
+  .td.done { background: #3b6d11; border-color: #3b6d11; color: #fff; }
+  .td.act  { background: var(--accent,#0F6E56); border-color: var(--accent,#0F6E56); color: #fff; }
+  .tl-line { flex:1; height:2px; background:var(--border); margin:0 -1px; position:relative; top:-12px; min-width:8px; transition: background .3s; }
+  .tl-line.done { background: #3b6d11; }
+  .tl-tag { font-size:9px; color:var(--text3); white-space:nowrap; text-align:center; max-width:50px; overflow:hidden; text-overflow:ellipsis; }
+  .tl-tag.act { color: var(--accent,#0F6E56); font-weight:600; }
+
+  /* Card */
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    background: var(--card-bg);
+    margin-bottom: 16px;
+  }
+  .card-head { display:flex; align-items:flex-start; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
+  .dtag { font-size:12px; font-weight:500; padding:3px 12px; border-radius:100px; white-space:nowrap; flex-shrink:0; }
+  .stitle { font-size:16px; font-weight:500; color:var(--text); line-height:1.35; padding-top:1px; }
+  .body-text { font-size:13.5px; line-height:1.7; color:var(--text2); margin-bottom:16px; }
+
+  .sl { font-size:10px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:var(--text3); margin-bottom:6px; }
+  .pills { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:14px; }
+  .ap { font-size:11.5px; padding:3px 10px; border-radius:100px; background:var(--bg2); color:var(--text2); border:1px solid var(--border); }
+  .pp { font-size:11px; font-weight:500; padding:3px 10px; border-radius:100px; border:1px solid; }
+
+  .ev { border-radius:10px; padding:14px 16px; font-size:12.5px; line-height:1.7; border-left:3px solid; }
+  .e-g { background:var(--success-bg); color:var(--success-text); border-left-color:var(--success-border); }
+  .e-a { background:var(--warn-bg); color:var(--warn-text); border-left-color:var(--warn-border); }
+  .e-r { background:#FAECE7; color:#4A1B0C; border-left-color:#993C1D; }
+  .e-b { background:var(--bg2); color:var(--text); border-left-color:var(--border2); font-family:var(--mono); font-size:12px; }
+  .e-i { background:var(--info-bg); color:var(--info-text); border-left-color:var(--info-border); }
+  @media (prefers-color-scheme: dark) {
+    .e-r { background:#4A1B0C; color:#F5C4B3; }
+  }
+
+  /* Nav */
+  .nav-row { display:flex; align-items:center; justify-content:space-between; }
+  .nav-btn {
+    font-size:13px; font-weight:500; padding:8px 18px;
+    border-radius:8px; border:1px solid var(--border2);
+    background:var(--card-bg); color:var(--text);
+    cursor:pointer; transition:background .15s;
+  }
+  .nav-btn:hover:not(:disabled) { background:var(--bg2); }
+  .nav-btn:disabled { opacity:.3; cursor:default; }
+  .nav-btn.pri { background:var(--accent,#0F6E56); color:#fff; border-color:transparent; }
+  .nav-btn.pri:hover:not(:disabled) { opacity:.88; }
+  .nav-ctr { font-size:11px; color:var(--text3); text-align:center; }
+
+  /* Phase summary strip */
+  .phases {
+    display: flex;
+    gap: 0;
+    margin-bottom: 28px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .phase-seg {
+    flex: 1;
+    padding: 8px 4px;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text3);
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    cursor: pointer;
+    transition: background .2s;
+  }
+  .phase-seg:last-child { border-right: none; }
+  .phase-seg:hover { background: var(--bg3); }
+  .phase-seg.act { background: var(--bg3); color: var(--text); font-weight: 600; }
+  .phase-seg-num { font-size:9px; color:var(--text3); margin-top:2px; }
+
+  footer {
+    margin-top: 48px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    font-size: 11.5px;
+    color: var(--text3);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="header">
+    <div class="header-eyebrow">Agentic Orchestration Demo</div>
+    <div class="header-title">Automated Pre-Due to Collection Workflow</div>
+    <div class="header-sub">Prem Kumar · Personal Loan · ₹12,400 EMI · Account seized — NACH bounce resolution through field collection and NACH rehabilitation.</div>
+  </div>
+
+  <div class="legend">
+    <span style="font-size:11px;color:var(--text3);align-self:center;margin-right:2px;">Patterns:</span>
+    <span class="lp lp-ma">Multi-agent coordination</span>
+    <span class="lp lp-hi">Human-in-the-loop</span>
+    <span class="lp lp-tu">Tool use &amp; APIs</span>
+    <span class="lp lp-pa">Parallel execution</span>
+  </div>
+
+  <div class="phases" id="phases"></div>
+  <div class="tl" id="tl"></div>
+
+  <div class="card" id="crd"></div>
+
+  <div class="nav-row">
+    <button class="nav-btn" id="pb" onclick="nav(-1)">← Previous</button>
+    <span class="nav-ctr" id="ct"></span>
+    <button class="nav-btn pri" id="fnb" onclick="nav(1)">Next →</button>
+  </div>
+
+  <footer>
+    <span>Prem Kumar — Personal Loan Collections · Agentic Orchestration Story</span>
+    <span>13 stages · 4 phases · 8 agents</span>
+  </footer>
+</div>
+
+<script>
+const PC = {
+  'Multi-agent coordination': 'lp-ma pp',
+  'Human-in-the-loop': 'lp-hi pp',
+  'Tool use &amp; APIs': 'lp-tu pp',
+  'Parallel execution': 'lp-pa pp'
+};
+
+const PHASES = [
+  { name: 'Pre-Due', steps: [0,1,2], color: '#0F6E56' },
+  { name: 'Bounce Response', steps: [3,4,5], color: '#993C1D' },
+  { name: 'Field Resolution', steps: [6,7], color: '#A32D2D' },
+  { name: 'NACH Rehab', steps: [8,9], color: '#534AB7' },
+  { name: 'Next Cycle', steps: [10,11,12], color: '#185FA5' }
+];
+
+const PH = {
+  'Pre-Due':         { bg:'#E1F5EE', tx:'#085041', sc:'#0F6E56' },
+  'Bounce Response': { bg:'#FAEEDA', tx:'#633806', sc:'#BA7517' },
+  'Field Resolution':{ bg:'#FAECE7', tx:'#4A1B0C', sc:'#993C1D' },
+  'NACH Rehab':      { bg:'#EEEDFE', tx:'#3C3489', sc:'#534AB7' },
+  'Next Cycle':      { bg:'#E6F1FB', tx:'#0C447C', sc:'#185FA5' }
+};
+
+const S = [
+  {
+    t:'T−10', phase:'Pre-Due',
+    title:'Pre-due SMS — first nudge',
+    body:'The Engagement Agent scans the EMI calendar and triggers an automated SMS to Prem ten days before the due date. It is a routine reminder — the system has no information about any account issue at this point. Prem\'s account status appears normal.',
+    agents:['Engagement Agent'],
+    patterns:['Tool use &amp; APIs'],
+    evtype:'e-g',
+    ev:'<b>SMS to Prem:</b><br>"Dear Prem, your EMI of ₹12,400 is due on 15-Jan. Please ensure sufficient balance in your linked account. — [Lender Name]"<br><br><b>System state:</b> No anomalies detected. Routine communication.'
+  },
+  {
+    t:'T−5', phase:'Pre-Due',
+    title:'Pre-due reminder call — conversational voice bot',
+    body:'The Voice Bot Agent places an outbound call to Prem five days before the due date. The conversation is natural — no keypad prompts. The bot introduces itself, mentions the upcoming EMI, and asks Prem to confirm he is aware. Prem verbally confirms. The bot thanks him and ends the call. Outcome is logged.',
+    agents:['Voice Bot Agent','Collections Orchestrator'],
+    patterns:['Tool use &amp; APIs'],
+    evtype:'e-b',
+    ev:'<b>Voice Bot:</b> "Hi Prem, I\'m calling from [Lender] about your upcoming EMI of ₹12,400 due on 15-Jan. Just wanted to make sure you\'re aware so there are no surprises. Can you confirm you\'re all set?"<br><br><b>Prem:</b> "Yes, I\'m aware. Should be fine."<br><br><b>Voice Bot:</b> "Great, thank you Prem. Have a good day!"<br><br><b>Log:</b> Connected. Verbal confirmation received. No concerns raised.'
+  },
+  {
+    t:'T−1', phase:'Pre-Due',
+    title:'Pre-due SMS — final reminder',
+    body:'One day before the due date, the Engagement Agent sends a final SMS. It is a standard reminder with the EMI amount. No alternate payment link at this stage — the system still has no indication of any account issue.',
+    agents:['Engagement Agent'],
+    patterns:['Tool use &amp; APIs'],
+    evtype:'e-g',
+    ev:'<b>SMS to Prem:</b><br>"Reminder: Your EMI of ₹12,400 will be auto-debited tomorrow (15-Jan). Please ensure your account has sufficient balance. — [Lender]"<br><br><b>System state:</b> No anomalies. Standard pre-due notification.'
+  },
+  {
+    t:'T', phase:'Bounce Response',
+    title:'NACH bounce — technical failure returned',
+    body:'NACH debit fires at 6:00 AM. The bank returns a technical failure code. The system does not know why — it only knows the debit did not go through. The Sentinel Agent emits a bounce event to the Orchestrator. The Risk Intelligence Agent elevates Prem\'s priority. The Engagement Agent sends a bounce alert SMS simultaneously.',
+    agents:['Sentinel Agent','Risk Intelligence Agent','Collections Orchestrator','Engagement Agent'],
+    patterns:['Multi-agent coordination','Parallel execution','Tool use &amp; APIs'],
+    evtype:'e-a',
+    ev:'<b>NACH return code received:</b> RTRN-005 — Technical failure<br><i>(Reason unknown to system at this point)</i><br><br><b>Risk score updated:</b> Priority → High<br><br><b>Bounce alert SMS to Prem:</b><br>"Your EMI of ₹12,400 could not be processed today. Please pay immediately to avoid late fees: [link]"<br><br><b>Parallel agents fired:</b> Risk Intelligence ✓ | Engagement Agent ✓'
+  },
+  {
+    t:'T+1', phase:'Bounce Response',
+    title:'Voice bot call — customer reveals account is seized',
+    body:'The Voice Bot Agent calls Prem the next morning. It opens conversationally, acknowledges the bounce without assumptions, and asks Prem what happened. Prem explains — in his own words — that his bank account has been seized. This is the first moment the system learns the true reason. The voice bot captures this as a structured reason code and immediately sends a payment link for an alternate payment method.',
+    agents:['Voice Bot Agent','Payment Agent','Risk Intelligence Agent'],
+    patterns:['Multi-agent coordination','Tool use &amp; APIs'],
+    evtype:'e-b',
+    ev:'<b>Voice Bot:</b> "Hi Prem, I\'m calling from [Lender]. We noticed your EMI could not be processed yesterday. Could you help us understand what happened?"<br><br><b>Prem:</b> "My bank account has been seized. I can\'t make any transactions from it right now."<br><br><b>Voice Bot:</b> "I\'m sorry to hear that, Prem. Let me send you a payment link so you can pay from another method while we sort this out."<br><br><b>Reason code logged:</b> CUSTOMER_STATED_ACCT_SEIZED<br><b>Payment link sent via SMS:</b> UPI / net banking, 24-hr expiry.'
+  },
+  {
+    t:'T+1', phase:'Bounce Response',
+    title:'Screenshot submitted — voice bot reads it via OCR',
+    body:'Prem accesses the payment link but encounters an error on the bank\'s portal. He takes a screenshot and shares it on WhatsApp as the voice bot is still on the call. The Vision Agent receives the image and runs OCR — extracting the error text, bank name, and failure reason. This is how the voice bot gains concrete evidence of the account issue. It responds to Prem in real time based on the OCR output.',
+    agents:['Voice Bot Agent','Vision Agent','Engagement Agent'],
+    patterns:['Multi-agent coordination','Tool use &amp; APIs'],
+    evtype:'e-b',
+    ev:'<b>Voice Bot:</b> "If you\'re seeing an error while paying, please take a screenshot and send it to our WhatsApp number on your screen."<br><br><b>Vision Agent — OCR output:</b><br>Extracted text: "Transaction failed. Account under legal hold."<br>Bank detected: HDFC | Error classification: Account blocked — cannot transact<br>Confidence: 96%<br><br><b>Voice Bot (responding to OCR):</b> "I can see from the screenshot that your account has a hold on it. This confirms what you mentioned. Let me escalate this for you right away."'
+  },
+  {
+    t:'T+1', phase:'Field Resolution',
+    title:'Case assigned to nearest field agent',
+    body:'With OCR confirming the account block and the customer verbally stating inability to pay digitally, the Voice Bot Agent raises a field assignment recommendation to the Orchestrator. The Field Operations Agent geo-matches Prem\'s registered address against available field agents and surfaces the best candidate. The case is held in the supervisor queue — no dispatch until a human approves.',
+    agents:['Voice Bot Agent','Field Operations Agent','Collections Orchestrator'],
+    patterns:['Multi-agent coordination','Tool use &amp; APIs','Human-in-the-loop'],
+    evtype:'e-r',
+    ev:'<b>Field Operations Agent:</b><br>Customer address: [Verified from CRM]<br>Nearest available agent: Ramesh — 2.3 km<br>Earliest slot: Tomorrow 10:00 AM<br><br><b>Recommendation card queued for supervisor:</b><br>Reason: Customer-stated account seizure | OCR confirmed: account hold<br>Collection method: Cash | Amount: ₹12,400<br><br><b>⏳ Awaiting supervisor approval. No dispatch yet.</b>'
+  },
+  {
+    t:'T+2', phase:'Field Resolution',
+    title:'Supervisor approves — field agent visits, cash collected',
+    body:'Supervisor Vikram reviews the recommendation card containing the call summary, OCR output, and customer reason code. He approves the dispatch with a single action. Field Operations Agent pushes the full case brief to Ramesh\'s mobile app. Ramesh visits Prem, collects ₹12,400 cash, and marks the case collected. Prem receives an instant WhatsApp receipt.',
+    agents:['Field Operations Agent','Engagement Agent'],
+    patterns:['Human-in-the-loop','Tool use &amp; APIs'],
+    evtype:'e-r',
+    ev:'<b>✓ Supervisor Vikram approved — 09:14 AM</b><br><br>Ramesh dispatched:<br>Slot: Today 10:00 AM | Amount: ₹12,400 | Digital receipt: pre-loaded<br><br><b>Ramesh on-app:</b> Case marked COLLECTED — 10:43 AM<br><br><b>WhatsApp to Prem:</b><br>"Payment of ₹12,400 received by our representative Ramesh. Receipt no: #FLD-20847. Thank you, Prem."'
+  },
+  {
+    t:'T+3', phase:'NACH Rehab',
+    title:'AI case analysis — tele team allocated',
+    body:'With the immediate payment resolved, the AI Case Analysis Agent reviews the full case thread — NACH return code, customer statement, OCR evidence, field collection outcome, and Prem\'s repayment history. It concludes the underlying issue requires NACH re-registration on an active account. The case is automatically allocated to the tele team with a structured brief.',
+    agents:['AI Case Analysis Agent','Collections Orchestrator'],
+    patterns:['Multi-agent coordination','Tool use &amp; APIs'],
+    evtype:'e-i',
+    ev:'<b>AI Case Analysis:</b><br>NACH return: RTRN-005 | Customer reason: account seized<br>OCR confirmation: account hold on HDFC<br>Payment recovered: via field agent<br>Customer intent: High<br><br><b>Resolution path:</b> Re-register NACH on alternate active account<br><b>Tele team allocation:</b> Priority Medium | SLA: 48 hrs<br>Brief: "Assist Prem in registering a new account for NACH mandate."'
+  },
+  {
+    t:'T+4', phase:'NACH Rehab',
+    title:'Tele-caller assists with new NACH registration',
+    body:'Tele-caller Anjali receives the pre-filled case brief. She calls Prem, walks him through identifying an active alternate account, and guides him through the e-mandate registration process. The Tele Support Agent assists Anjali in real time — surfacing the right mandate form, confirming verification steps, and logging consent. The new NACH mandate is submitted to the bank.',
+    agents:['Tele Support Agent','Engagement Agent'],
+    patterns:['Human-in-the-loop','Tool use &amp; APIs'],
+    evtype:'e-i',
+    ev:'<b>Tele-caller Anjali → Prem:</b><br>"Hi Prem, I\'m calling to help set up auto-debit from a new account so your future EMIs go through smoothly."<br><br><b>New NACH mandate submitted:</b><br>Account: ICICI ****4721<br>Mandate type: E-mandate (net banking)<br>Status: Submitted to bank | Approval expected: 3 days<br><br><b>Prem:</b> "That\'s done. Thanks for helping me sort this out."'
+  },
+  {
+    t:'Next cycle', phase:'Next Cycle',
+    title:'Confirmation call — Prem confirms he can keep balance',
+    body:'In the next billing cycle, the Voice Bot Agent calls Prem ahead of the due date. It acknowledges the previous difficulty, confirms the new account is registered, and asks Prem directly whether he will be able to keep sufficient balance on the due date. Prem confirms. The commitment is logged and a WhatsApp reminder is scheduled for T-1.',
+    agents:['Voice Bot Agent','Collections Orchestrator'],
+    patterns:['Tool use &amp; APIs'],
+    evtype:'e-b',
+    ev:'<b>Voice Bot → Prem:</b><br>"Hi Prem, calling ahead of your EMI on 15-Feb. We have updated your auto-debit to your ICICI account. Do you expect to have the balance of ₹12,400 ready on the due date?"<br><br><b>Prem:</b> "Yes, my salary comes in by the 12th. No issues this time."<br><br><b>Commitment logged:</b> BALANCE_CONFIRMED — Prem Kumar, 15-Feb<br>WhatsApp reminder scheduled: 14-Feb'
+  },
+  {
+    t:'T−1', phase:'Next Cycle',
+    title:'WhatsApp reminder — next due date',
+    body:'One day before the next due date, the Engagement Agent sends a WhatsApp message referencing the new account. The tone acknowledges the past difficulty without dwelling on it. A fallback UPI link is included in case Prem prefers to pay manually.',
+    agents:['Engagement Agent','Payment Agent'],
+    patterns:['Tool use &amp; APIs'],
+    evtype:'e-g',
+    ev:'<b>WhatsApp to Prem:</b><br>"Hi Prem, your EMI of ₹12,400 will be auto-debited tomorrow (15-Feb) from your ICICI account. We hope everything goes smoothly this time!<br><br>Need to pay manually instead? [UPI link]<br><br>Thank you — [Lender]"'
+  },
+  {
+    t:'T', phase:'Next Cycle',
+    title:'NACH deduction monitored — successfully completed',
+    body:'On the due date, the Sentinel Agent monitors the NACH deduction in real time. The debit succeeds from the new ICICI account. The case is automatically closed. Risk Intelligence Agent clears the delinquency flag and returns Prem\'s profile to Normal status.',
+    agents:['Sentinel Agent','Risk Intelligence Agent'],
+    patterns:['Tool use &amp; APIs','Parallel execution'],
+    evtype:'e-g',
+    ev:'<b>NACH deduction:</b> ₹12,400 — SUCCESS ✓<br>Account: ICICI ****4721 | Time: 06:03 AM<br><br><b>Risk profile updated:</b><br>Status: Normal | Delinquency flag: Cleared<br>NACH mandate: Active and verified<br><br><b>Case closed.</b> Full resolution cycle: 18 days from first bounce.'
+  }
+];
+
+let cur = 0;
+
+function phaseOf(i) {
+  return PHASES.find(p => p.steps.includes(i));
+}
+
+function render() {
+  const s = S[cur];
+  const ph = PH[s.phase];
+  document.documentElement.style.setProperty('--accent', ph.sc);
+
+  // Phase strip
+  document.getElementById('phases').innerHTML = PHASES.map(p => {
+    const isAct = p.steps.includes(cur);
+    return `<div class="phase-seg ${isAct?'act':''}" onclick="jump(${p.steps[0]})" style="${isAct?'border-bottom:2px solid '+p.color:''}">
+      ${p.name}
+      <div class="phase-seg-num">steps ${p.steps[0]+1}–${p.steps[p.steps.length-1]+1}</div>
+    </div>`;
+  }).join('');
+
+  // Timeline
+  document.getElementById('tl').innerHTML = S.map((x,i) => {
+    const cls = i < cur ? 'done' : i === cur ? 'act' : '';
+    const line = i < S.length-1 ? `<div class="tl-line ${i<cur?'done':''}"></div>` : '';
+    return `<div class="ts" onclick="jump(${i})">
+      <div class="td ${cls}">${i+1}</div>
+      <div class="tl-tag ${i===cur?'act':''}">${x.t}</div>
+    </div>${line}`;
+  }).join('');
+
+  // Card
+  const agents = s.agents.map(a => `<span class="ap">${a}</span>`).join('');
+  const patterns = s.patterns.map(p => `<span class="pp ${PC[p]}">${p}</span>`).join('');
+
+  document.getElementById('crd').innerHTML = `
+    <div class="card-head">
+      <span class="dtag" style="background:${ph.bg};color:${ph.tx}">${s.phase} · ${s.t}</span>
+      <span class="stitle">${s.title}</span>
+    </div>
+    <p class="body-text">${s.body}</p>
+    <div class="sl">Active agents</div>
+    <div class="pills">${agents}</div>
+    <div class="sl">Agentic patterns</div>
+    <div class="pills" style="margin-bottom:16px">${patterns}</div>
+    <div class="sl">What happened</div>
+    <div class="ev ${s.evtype}">${s.ev}</div>`;
+
+  document.getElementById('ct').textContent = `Step ${cur+1} of ${S.length}`;
+  document.getElementById('pb').disabled = cur === 0;
+  const nb = document.getElementById('fnb');
+  nb.textContent = cur === S.length-1 ? 'Done ✓' : 'Next →';
+  nb.disabled = false;
+
+  // Scroll timeline dot into view
+  const dots = document.querySelectorAll('.ts');
+  if (dots[cur]) dots[cur].scrollIntoView({ behavior:'smooth', block:'nearest', inline:'center' });
+}
+
+function nav(d) {
+  if (d > 0 && cur < S.length-1) cur++;
+  else if (d < 0 && cur > 0) cur--;
+  render();
+}
+function jump(i) { cur = i; render(); }
+
+// Keyboard navigation
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') nav(1);
+  if (e.key === 'ArrowLeft') nav(-1);
+});
+
+render();
+</script>
+</body>
+</html>

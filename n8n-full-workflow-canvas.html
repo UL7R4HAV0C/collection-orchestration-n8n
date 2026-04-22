@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>n8n Full Workflow Canvas — Collections Orchestration</title>
+<style>
+  :root {
+    --bg: #f4f2ed;
+    --canvas-bg: #eceae4;
+    --dot: rgba(0,0,0,0.10);
+    --text: #1a1a18;
+    --text2: #5a5a56;
+    --text3: #8a8a84;
+    --border: rgba(0,0,0,0.14);
+    --panel: #ffffff;
+    --mono: 'SFMono-Regular', 'Consolas', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    /* Node type colors (matches n8n style) */
+    --t-schedule: #F5C518;
+    --t-webhook:  #0F9A63;
+    --t-http:     #3B82F6;
+    --t-code:     #64748B;
+    --t-switch:   #F97316;
+    --t-if:       #F97316;
+    --t-postgres: #0E7490;
+    --t-wait:     #7C3AED;
+    --t-ai:       #E11D48;
+    --t-sms:      #06B6D4;
+    --t-wa:       #25D366;
+    --t-exec:     #4F46E5;
+    --t-split:    #94A3B8;
+    --t-merge:    #94A3B8;
+    --t-validate: #64748B;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a18;
+      --canvas-bg: #22221f;
+      --dot: rgba(255,255,255,0.08);
+      --text: #e8e6df;
+      --text2: #a8a69f;
+      --text3: #6a6a64;
+      --border: rgba(255,255,255,0.14);
+      --panel: #2a2a27;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { font-family: var(--sans); background: var(--bg); color: var(--text); display:flex; flex-direction:column; }
+
+  .topbar {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    display:flex; justify-content:space-between; align-items:center; gap:20px; flex-wrap:wrap;
+  }
+  .topbar-title { font-size: 16px; font-weight: 600; }
+  .topbar-sub { font-size: 12px; color: var(--text3); margin-top: 2px; }
+  .topbar-controls { display:flex; gap:8px; align-items:center; }
+  .zoom-btn { background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:6px 12px; font-size:12px; cursor:pointer; color:var(--text); font-family:var(--mono); }
+  .zoom-btn:hover { background:var(--canvas-bg); }
+  .zoom-label { font-size:11px; color:var(--text3); font-family:var(--mono); min-width:50px; text-align:center; }
+
+  .legend-bar {
+    padding: 10px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    display:flex; gap:14px; flex-wrap:wrap; align-items:center;
+  }
+  .legend-label { font-size:10px; color:var(--text3); text-transform:uppercase; letter-spacing:.08em; font-weight:600; margin-right:4px; }
+  .legend-item { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text2); }
+  .legend-dot { width:11px; height:11px; border-radius:3px; }
+
+  .viewport {
+    flex: 1;
+    overflow: auto;
+    background: var(--canvas-bg);
+    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1px);
+    background-size: 22px 22px;
+    position: relative;
+  }
+  .canvas {
+    position: relative;
+    width: 4500px;
+    height: 2200px;
+    transform-origin: 0 0;
+  }
+
+  /* Phase bands */
+  .band {
+    position:absolute;
+    top: 20px;
+    height: 2160px;
+    border-radius: 14px;
+    padding: 14px 12px 0;
+    border: 1px dashed rgba(0,0,0,0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    .band { border-color: rgba(255,255,255,0.08); }
+  }
+  .band-title { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.1em; margin-bottom:8px; }
+  .band-sub { font-size:10px; color:var(--text3); font-weight:500; font-family:var(--mono); }
+  .band-predue    { left:20px;   width:780px;  background:rgba(15,110,86,0.06); }
+  .band-bounce    { left:820px;  width:1020px; background:rgba(186,117,23,0.07); }
+  .band-field     { left:1860px; width:760px;  background:rgba(153,60,29,0.06); }
+  .band-rehab     { left:2640px; width:780px;  background:rgba(83,74,183,0.06); }
+  .band-nextcycle { left:3440px; width:1020px; background:rgba(24,95,165,0.06); }
+  .band-predue .band-title    { color:#0F6E56; }
+  .band-bounce .band-title    { color:#BA7517; }
+  .band-field .band-title     { color:#993C1D; }
+  .band-rehab .band-title     { color:#534AB7; }
+  .band-nextcycle .band-title { color:#185FA5; }
+
+  /* SVG connector layer */
+  svg.connectors {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+  svg.connectors path {
+    fill: none;
+    stroke: #94A3B8;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+  }
+  svg.connectors path.parallel {
+    stroke-dasharray: 5 4;
+    stroke: #9CA3AF;
+  }
+  @media (prefers-color-scheme: dark) {
+    svg.connectors path { stroke:#556273; }
+    svg.connectors path.parallel { stroke:#6b7480; }
+  }
+
+  /* Nodes */
+  .node {
+    position: absolute;
+    width: 170px;
+    min-height: 62px;
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px 8px 42px;
+    font-size: 11.5px;
+    line-height: 1.35;
+    z-index: 2;
+    cursor: default;
+    transition: transform .12s, box-shadow .12s;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+  .node:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    z-index: 3;
+  }
+  .node-icon {
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: var(--mono);
+  }
+  .node-type {
+    font-size: 9px;
+    color: var(--text3);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    font-weight: 600;
+    margin-bottom: 2px;
+    font-family: var(--mono);
+  }
+  .node-label {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text);
+    white-space: pre-line;
+    word-break: break-word;
+  }
+  .node-wf {
+    position: absolute;
+    top: -8px;
+    right: -6px;
+    font-size: 9px;
+    font-weight: 700;
+    background: #1a1a18;
+    color: #fff;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: var(--mono);
+  }
+  @media (prefers-color-scheme: dark) {
+    .node-wf { background:#e8e6df; color:#1a1a18; }
+  }
+
+  /* Per-type left-border accent */
+  .n-schedule { border-left: 4px solid var(--t-schedule); }
+  .n-webhook  { border-left: 4px solid var(--t-webhook); }
+  .n-http     { border-left: 4px solid var(--t-http); }
+  .n-code     { border-left: 4px solid var(--t-code); }
+  .n-switch   { border-left: 4px solid var(--t-switch); }
+  .n-if       { border-left: 4px solid var(--t-if); }
+  .n-postgres { border-left: 4px solid var(--t-postgres); }
+  .n-wait     { border-left: 4px solid var(--t-wait); }
+  .n-ai       { border-left: 4px solid var(--t-ai); }
+  .n-sms      { border-left: 4px solid var(--t-sms); }
+  .n-wa       { border-left: 4px solid var(--t-wa); }
+  .n-exec     { border-left: 4px solid var(--t-exec); }
+  .n-split    { border-left: 4px solid var(--t-split); }
+  .n-merge    { border-left: 4px solid var(--t-merge); }
+  .n-validate { border-left: 4px solid var(--t-validate); }
+
+  .i-schedule { background: var(--t-schedule); }
+  .i-webhook  { background: var(--t-webhook); }
+  .i-http     { background: var(--t-http); }
+  .i-code     { background: var(--t-code); }
+  .i-switch   { background: var(--t-switch); }
+  .i-if       { background: var(--t-if); }
+  .i-postgres { background: var(--t-postgres); }
+  .i-wait     { background: var(--t-wait); }
+  .i-ai       { background: var(--t-ai); }
+  .i-sms      { background: var(--t-sms); }
+  .i-wa       { background: var(--t-wa); }
+  .i-exec     { background: var(--t-exec); }
+  .i-split    { background: var(--t-split); }
+  .i-merge    { background: var(--t-merge); }
+  .i-validate { background: var(--t-validate); }
+
+  /* WF section labels floating inside bands */
+  .wf-label {
+    position: absolute;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text3);
+    font-family: var(--mono);
+    letter-spacing: .05em;
+    padding: 3px 8px;
+    background: var(--panel);
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    z-index: 2;
+  }
+
+  /* Tooltip on hover */
+  .node[data-desc]:hover::after {
+    content: attr(data-desc);
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 180px;
+    max-width: 260px;
+    background: #1a1a18;
+    color: #e8e6df;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.5;
+    padding: 8px 10px;
+    border-radius: 6px;
+    z-index: 10;
+    pointer-events: none;
+    white-space: normal;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+  }
+
+  footer {
+    padding: 10px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    font-size: 11px;
+    color: var(--text3);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Collections Orchestration — Unified n8n Workflow</div>
+      <div class="topbar-sub">All 11 sub-workflows merged into a single canvas · ~72 nodes · scroll/pan to explore</div>
+    </div>
+    <div class="topbar-controls">
+      <button class="zoom-btn" onclick="zoom(-0.1)">−</button>
+      <span class="zoom-label" id="zoom-lbl">100%</span>
+      <button class="zoom-btn" onclick="zoom(0.1)">+</button>
+      <button class="zoom-btn" onclick="zoomReset()">Reset</button>
+      <button class="zoom-btn" onclick="fitToWidth()">Fit width</button>
+    </div>
+  </div>
+
+  <div class="legend-bar">
+    <span class="legend-label">Node types:</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-schedule)"></span>Schedule</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-webhook)"></span>Webhook</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-http)"></span>HTTP Request</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-switch)"></span>Switch / IF</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-code)"></span>Code</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-postgres)"></span>Postgres</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-wait)"></span>Wait</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-ai)"></span>AI Agent</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-sms)"></span>SMS</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-wa)"></span>WhatsApp</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-exec)"></span>Execute WF</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-split)"></span>Split / Merge</span>
+    <span class="legend-item" style="margin-left:auto;font-size:10px;color:var(--text3)"><i>Dashed lines = parallel fan-out</i></span>
+  </div>
+
+  <div class="viewport" id="viewport">
+    <div class="canvas" id="canvas">
+      <div class="band band-predue">
+        <div class="band-title">Pre-Due</div>
+        <div class="band-sub">WF1 · WF2</div>
+      </div>
+      <div class="band band-bounce">
+        <div class="band-title">Bounce Response</div>
+        <div class="band-sub">WF3 · WF4 · WF5</div>
+      </div>
+      <div class="band band-field">
+        <div class="band-title">Field Resolution</div>
+        <div class="band-sub">WF6 · WF7</div>
+      </div>
+      <div class="band band-rehab">
+        <div class="band-title">NACH Rehab</div>
+        <div class="band-sub">WF8 · WF9</div>
+      </div>
+      <div class="band band-nextcycle">
+        <div class="band-title">Next Cycle</div>
+        <div class="band-sub">WF10</div>
+      </div>
+
+      <svg class="connectors" id="svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#94A3B8"/>
+          </marker>
+          <marker id="arrow-par" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#9CA3AF"/>
+          </marker>
+        </defs>
+      </svg>
+
+      <div id="nodes-host"></div>
+      <div id="labels-host"></div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Unified n8n workflow canvas · Collections Orchestration · v0.1</span>
+    <span>Hover nodes for details · Use +/− to zoom · Pan by scrolling</span>
+  </footer>
+
+<script>
+// =========================================================================
+// NODES — every n8n node across all 11 sub-workflows, on one canvas.
+// Positions (x,y) are absolute pixel coordinates within the canvas div.
+// =========================================================================
+const NODES = [
+
+  // ═══════ WF1 — Pre-Due SMS (y ≈ 70) ═══════
+  {id:'w1-trig', type:'schedule', wf:'WF1', x:40,   y:70,  label:'Schedule\n09:00 IST',       desc:'Daily cron. Fires the pre-due reminder job.'},
+  {id:'w1-q',    type:'postgres', wf:'WF1', x:250,  y:70,  label:'Get Due EMIs',              desc:'SQL: select EMIs with days_to_due in (10, 1) and state = NORMAL.'},
+  {id:'w1-spl',  type:'split',    wf:'WF1', x:460,  y:70,  label:'Split In Batches',          desc:'Iterate per customer to enable per-item retry.'},
+  {id:'w1-sw',   type:'switch',   wf:'WF1', x:250,  y:170, label:'Switch:\ndays_to_due',      desc:'Routes to T-10 or T-1 template.'},
+  {id:'w1-sms',  type:'sms',      wf:'WF1', x:460,  y:170, label:'SMS\n[SMS Provider]',       desc:'Sends templated SMS via chosen provider.'},
+  {id:'w1-log',  type:'postgres', wf:'WF1', x:670,  y:170, label:'Append Event\nPRE_DUE_SMS', desc:'Logs idempotency key (case_id, touchpoint, run_date).'},
+
+  // ═══════ WF2 — Pre-Due Voice Call (dispatch y ≈ 290) ═══════
+  {id:'w2-trig',  type:'schedule', wf:'WF2', x:40,  y:290, label:'Schedule\n10:00 IST',           desc:'Daily cron — finds EMIs due in 5 days.'},
+  {id:'w2-q',     type:'postgres', wf:'WF2', x:250, y:290, label:'Get Due EMIs\n(5 days)',        desc:'SELECT due in 5 days with state NORMAL.'},
+  {id:'w2-http',  type:'http',     wf:'WF2', x:460, y:290, label:'HTTP: startCall\n[Voice API]',  desc:'POST to voice provider with agent_prompt, customer context, callback_url.'},
+  {id:'w2-log',   type:'postgres', wf:'WF2', x:670, y:290, label:'Append Event\nCALL_INITIATED', desc:'Logs call dispatch with provider call_id.'},
+
+  // ═══════ WF2 callback handler (y ≈ 410) ═══════
+  {id:'w2-cb-wh', type:'webhook',  wf:'WF2', x:40,  y:410, label:'Webhook\n/voice/callback',     desc:'Post-call webhook from voice provider with transcript + structured outcome.'},
+  {id:'w2-cb-cd', type:'code',     wf:'WF2', x:250, y:410, label:'Code\nparse_transcript',        desc:'Extracts structured fields: aware_of_emi, concerns_raised, commitment.'},
+  {id:'w2-cb-sw', type:'switch',   wf:'WF2', x:460, y:410, label:'Switch:\noutcome',              desc:'Routes confirmed / no-answer / concerns paths.'},
+  {id:'w2-cb-up', type:'postgres', wf:'WF2', x:670, y:410, label:'Update Case',                   desc:'Writes outcome to case thread.'},
+
+  // ═══════ WF3 — Bounce Detection (y ≈ 70, band 2) ═══════
+  {id:'w3-wh',    type:'webhook',  wf:'WF3', x:860,  y:70,  label:'Webhook\n/nach/return',       desc:'NACH processor posts return file event. Carries event_id for idempotency.'},
+  {id:'w3-if',    type:'if',       wf:'WF3', x:1050, y:70,  label:'IF:\nreturn_type = bounce',  desc:'Skip if success; process if bounce.'},
+  {id:'w3-st',    type:'postgres', wf:'WF3', x:1240, y:70,  label:'Update\nstate=BOUNCE_INV',   desc:'Flips case state to BOUNCE_INVESTIGATING.'},
+
+  // Parallel fan-out from WF3
+  {id:'w3-p1',    type:'http',     wf:'WF3', x:1430, y:30,  label:'HTTP:\nrisk/raise_priority',  desc:'Fire-and-forget. Raises risk score to HIGH.'},
+  {id:'w3-p2',    type:'sms',      wf:'WF3', x:1430, y:110, label:'SMS:\nbounce_alert',          desc:'Immediate SMS with payment link + 24h expiry.'},
+  {id:'w3-p3',    type:'schedule', wf:'WF3', x:1430, y:190, label:'Schedule:\nWF4 @ T+1 09:00',  desc:'Queues the discovery voice call for next morning.'},
+
+  {id:'w3-merge', type:'merge',    wf:'WF3', x:1620, y:110, label:'Merge',                       desc:'Wait-all on the 3 parallel branches.'},
+  {id:'w3-log',   type:'postgres', wf:'WF3', x:1810, y:110, label:'Append Event\nBOUNCE_FANOUT', desc:'Single event summarising the fan-out outcome.'},
+
+  // ═══════ WF4 — Post-bounce voice (dispatch y ≈ 290) ═══════
+  {id:'w4-exec',  type:'exec',     wf:'WF4', x:860,  y:290, label:'Execute Workflow\n(from WF3)', desc:'Trigger from WF3 scheduled job.'},
+  {id:'w4-http',  type:'http',     wf:'WF4', x:1050, y:290, label:'HTTP: startCall\n[Voice API]', desc:'Bounce-discovery prompt. Goal: extract reason from customer.'},
+  {id:'w4-log',   type:'postgres', wf:'WF4', x:1240, y:290, label:'Append Event\nCALL_INITIATED', desc:'Logs call start with agent_prompt version.'},
+
+  // ═══════ WF4 callback (y ≈ 430) ═══════
+  {id:'w4-cb-wh', type:'webhook',  wf:'WF4', x:860,  y:430, label:'Webhook\n/voice/bounce_cb',    desc:'Post-call webhook with transcript + structured LLM output.'},
+  {id:'w4-cb-cd', type:'code',     wf:'WF4', x:1050, y:430, label:'Code\nextract_reason',         desc:'Validates against reason-code taxonomy. Unknown → UNCLEAR.'},
+  {id:'w4-cb-sw', type:'switch',   wf:'WF4', x:1240, y:430, label:'Switch:\nreason_code',         desc:'Routes by reason (ACCT_SEIZED → screenshot flow, DISPUTE → human, etc).'},
+
+  // Parallel branch out of WF4 callback
+  {id:'w4-p1',    type:'http',     wf:'WF4', x:1430, y:370, label:'HTTP:\npayment/create_link',  desc:'Generates UPI/netbanking link with 24h expiry.'},
+  {id:'w4-p2',    type:'wa',       wf:'WF4', x:1430, y:450, label:'WhatsApp:\nrequest_screenshot',desc:'Prompts customer to send screenshot for OCR verification.'},
+  {id:'w4-p3',    type:'postgres', wf:'WF4', x:1430, y:530, label:'Update Case\nreason_code',    desc:'Persists reason_code to case record.'},
+
+  {id:'w4-merge', type:'merge',    wf:'WF4', x:1620, y:450, label:'Merge',                        desc:'Continue after all parallel writes complete.'},
+
+  // ═══════ WF5 — OCR screenshot (y ≈ 630) ═══════
+  {id:'w5-wh',    type:'webhook',  wf:'WF5', x:860,  y:630, label:'Webhook\n/whatsapp/inbound',  desc:'Triggered when customer sends a WhatsApp media message.'},
+  {id:'w5-if',    type:'if',       wf:'WF5', x:1050, y:630, label:'IF:\nhas_media && awaiting',  desc:'Only OCR if case state = AWAITING_SCREENSHOT.'},
+  {id:'w5-dl',    type:'http',     wf:'WF5', x:1240, y:630, label:'HTTP: download\nmedia',        desc:'Fetch binary from WhatsApp media URL.'},
+  {id:'w5-ai',    type:'ai',       wf:'WF5', x:860,  y:760, label:'AI Agent (Vision)\n[Vision LLM]', desc:'Extracts bank, error_text, classification, confidence. Zero-retention endpoint.'},
+  {id:'w5-cd',    type:'code',     wf:'WF5', x:1050, y:760, label:'Code\nvalidate_extraction',    desc:'Cross-checks OCR vs customer verbal reason. Returns CONFIRMED / CONTRADICTED / INCONCLUSIVE.'},
+
+  // WF5 parallel outputs
+  {id:'w5-p1',    type:'postgres', wf:'WF5', x:1240, y:700, label:'Update Case\nocr_evidence',   desc:'Persists structured OCR output.'},
+  {id:'w5-p2',    type:'if',       wf:'WF5', x:1240, y:780, label:'IF:\nverdict=CONFIRMED',      desc:'Gate for WF6. Only confirmed cases proceed to field dispatch.'},
+  {id:'w5-p3',    type:'wa',       wf:'WF5', x:1240, y:860, label:'WhatsApp:\nacknowledgement',  desc:'Reassures customer that screenshot was received.'},
+
+  {id:'w5-exec',  type:'exec',     wf:'WF5', x:1430, y:780, label:'Execute Workflow\n→ WF6',     desc:'Chains into field dispatch recommendation.'},
+
+  // ═══════ WF6 — Field recommendation (band 3, y ≈ 70) ═══════
+  {id:'w6-exec',  type:'exec',     wf:'WF6', x:1880, y:70,  label:'Execute Workflow\n(from WF5)', desc:'Entry — only on OCR CONFIRMED verdict.'},
+  {id:'w6-crm',   type:'http',     wf:'WF6', x:2060, y:70,  label:'HTTP:\ncrm/get_address',       desc:'Fetches verified residential address.'},
+  {id:'w6-ag',    type:'postgres', wf:'WF6', x:2240, y:70,  label:'Get Available\nField Agents',  desc:'Filters by rating ≥ 3.5 and availability.'},
+  {id:'w6-geo',   type:'http',     wf:'WF6', x:2420, y:70,  label:'HTTP:\ngeo/distance',          desc:'Distance matrix call for all candidate agents.'},
+  {id:'w6-rank',  type:'code',     wf:'WF6', x:1970, y:190, label:'Code\nrank_agents',            desc:'Weighted score: distance + success_rate + load. Returns top 3.'},
+  {id:'w6-card',  type:'http',     wf:'WF6', x:2150, y:190, label:'HTTP:\nsupervisor/post_card',  desc:'Posts recommendation card to supervisor UI with signed resume_webhook.'},
+  {id:'w6-wait',  type:'wait',     wf:'WF6', x:2330, y:190, label:'Wait:\nwebhook resume',        desc:'Suspends workflow. State preserved until supervisor decision (8h timeout).'},
+
+  // ═══════ WF7 — Field collection (y ≈ 330) ═══════
+  {id:'w7-res',   type:'webhook',  wf:'WF7', x:1880, y:330, label:'Resume\n(from WF6 Wait)',     desc:'Supervisor POSTs decision to resume webhook with signed token.'},
+  {id:'w7-sw1',   type:'switch',   wf:'WF7', x:2060, y:330, label:'Switch:\ndecision',            desc:'APPROVE → assign · REJECT → alt resolution · REQUEST_INFO → back to queue.'},
+  {id:'w7-as',    type:'http',     wf:'WF7', x:2240, y:330, label:'HTTP:\nfield_app/assign',     desc:'Pushes case brief to field agent mobile app.'},
+  {id:'w7-w2',    type:'wait',     wf:'WF7', x:2420, y:330, label:'Wait:\nstatus webhook',       desc:'Listens for COLLECTED / NOT_FOUND / REFUSED events from field app.'},
+  {id:'w7-sw2',   type:'switch',   wf:'WF7', x:1970, y:480, label:'Switch:\noutcome',            desc:'COLLECTED → receipt + chain WF8. Others → escalation paths.'},
+
+  // WF7 parallel on success
+  {id:'w7-p1',    type:'http',     wf:'WF7', x:2150, y:440, label:'HTTP:\npayment/record_cash',  desc:'Records ₹ amount with field_receipt_id.'},
+  {id:'w7-p2',    type:'wa',       wf:'WF7', x:2150, y:510, label:'WhatsApp:\nreceipt',           desc:'Instant digital receipt to customer.'},
+  {id:'w7-p3',    type:'postgres', wf:'WF7', x:2150, y:580, label:'Update State\nFIELD_COLLECTED',desc:'Flips case state.'},
+  {id:'w7-p4',    type:'exec',     wf:'WF7', x:2330, y:510, label:'Execute Workflow\n→ WF8',     desc:'Triggers root-cause analysis.'},
+
+  // ═══════ WF8 — Case analysis (band 4, y ≈ 70) ═══════
+  {id:'w8-exec',  type:'exec',     wf:'WF8', x:2660, y:70,  label:'Execute Workflow\n(from WF7)', desc:'Entry after field collection completes.'},
+  {id:'w8-fetch', type:'postgres', wf:'WF8', x:2840, y:70,  label:'Fetch Full Case\n+ history',   desc:'Loads full event thread + 12-month bounce history.'},
+  {id:'w8-ai',    type:'ai',       wf:'WF8', x:3020, y:70,  label:'AI Agent\n[Case-analysis LLM]',desc:'Structured JSON output: resolution_path enum, allocation, brief, rationale.'},
+  {id:'w8-cd',    type:'code',     wf:'WF8', x:3200, y:70,  label:'Code\nvalidate_schema',        desc:'Rejects out-of-enum outputs. Hallucination guard.'},
+  {id:'w8-q',     type:'http',     wf:'WF8', x:2750, y:190, label:'HTTP:\ntele_queue/allocate',  desc:'Creates pre-filled case brief for tele team.'},
+  {id:'w8-log',   type:'postgres', wf:'WF8', x:2930, y:190, label:'Append Event\nCASE_ANALYZED', desc:'Stores LLM decision + rationale for audit.'},
+
+  // ═══════ WF9 open (y ≈ 340) ═══════
+  {id:'w9-wh1',   type:'webhook',  wf:'WF9', x:2660, y:340, label:'Webhook\n/tele/open',         desc:'Tele-caller opens the case in their UI.'},
+  {id:'w9-fet',   type:'postgres', wf:'WF9', x:2840, y:340, label:'Fetch Brief',                  desc:'Loads pre-filled brief created by WF8.'},
+  {id:'w9-ren',   type:'http',     wf:'WF9', x:3020, y:340, label:'HTTP:\ntele_ui/render_form',  desc:'Sends form schema back to tele UI.'},
+
+  // WF9 submit (y ≈ 470)
+  {id:'w9-wh2',   type:'webhook',  wf:'WF9', x:2660, y:470, label:'Webhook\n/tele/submit',       desc:'Tele-caller submits new mandate details.'},
+  {id:'w9-val',   type:'validate', wf:'WF9', x:2840, y:470, label:'Validate\nacct + KYC',        desc:'Checks account active and KYC match.'},
+  {id:'w9-em',    type:'http',     wf:'WF9', x:3020, y:470, label:'HTTP:\nemandate_api/create',  desc:'Submits e-mandate to NPCI flow. 3× retry on failure.'},
+  {id:'w9-upd',   type:'postgres', wf:'WF9', x:3200, y:470, label:'Update Case\nnach_mandate',   desc:'Persists new mandate info + consent reference.'},
+  {id:'w9-sch',   type:'schedule', wf:'WF9', x:2840, y:590, label:'Schedule:\nWF10 activation',  desc:'Activates WF10 monitoring for next cycle.'},
+
+  // ═══════ WF10 — Next cycle (band 5) ═══════
+  {id:'w10-trig',  type:'schedule', wf:'WF10', x:3460, y:70,  label:'Schedule\ndaily 08:00',         desc:'Daily scan for cases in REHAB_DONE state approaching due date.'},
+  {id:'w10-q',     type:'postgres', wf:'WF10', x:3640, y:70,  label:'Get Rehab Cases\n+ due soon',   desc:'Filters by state=REHAB_DONE and days_to_due ∈ {5,1}.'},
+
+  // Stage 11 — pre-due confirmation call (re-uses WF2 pattern)
+  {id:'w10-s11-h', type:'http',     wf:'WF10', x:3820, y:70,  label:'HTTP: startCall\n(post-rehab)', desc:'Re-uses voice provider with post_rehab_v1 prompt.'},
+  {id:'w10-s11-w', type:'webhook',  wf:'WF10', x:4000, y:70,  label:'Webhook\n/voice/cb (rehab)',    desc:'Confirmation call callback.'},
+  {id:'w10-s11-c', type:'code',     wf:'WF10', x:4180, y:70,  label:'Code\nlog_commitment',          desc:'Records BALANCE_CONFIRMED commitment for the new due date.'},
+
+  // Stage 12 — T-1 reminder
+  {id:'w10-s12-s', type:'schedule', wf:'WF10', x:3460, y:220, label:'Schedule:\nT-1 WhatsApp',       desc:'Scheduled at T-1 per case.'},
+  {id:'w10-s12-w', type:'wa',       wf:'WF10', x:3640, y:220, label:'WhatsApp\nnew-account remind',  desc:'Tone: acknowledges past difficulty without dwelling. UPI fallback link included.'},
+
+  // Stage 13 — close-out monitoring
+  {id:'w10-s13-w', type:'webhook',  wf:'WF10', x:3820, y:220, label:'Webhook\n/nach/success',        desc:'NACH processor webhook for new mandate debit.'},
+  {id:'w10-s13-if',type:'if',       wf:'WF10', x:4000, y:220, label:'IF:\nsuccess?',                 desc:'Success → close. Failure → re-enter WF3 for same case.'},
+  {id:'w10-s13-u', type:'postgres', wf:'WF10', x:4180, y:220, label:'Update State\nCLOSED',          desc:'Closes the case.'},
+  {id:'w10-s13-r', type:'http',     wf:'WF10', x:3820, y:340, label:'HTTP:\nrisk/clear_flag',        desc:'Clears delinquency flag. Profile returns to Normal.'},
+  {id:'w10-s13-l', type:'postgres', wf:'WF10', x:4000, y:340, label:'Append Event\nCASE_CLOSED',     desc:'Final event: emits cycle-length metric for analytics.'},
+  {id:'w10-s13-a', type:'http',     wf:'WF10', x:4180, y:340, label:'HTTP:\nanalytics/emit',         desc:'Pushes closure metrics to ops dashboard.'},
+
+  // Failure bounce-back (visual hint, not a real node)
+  {id:'w10-loop',  type:'exec',     wf:'WF10', x:4000, y:470, label:'Re-enter WF3\n(next bounce)',   desc:'If next-cycle NACH also fails, same case_id re-enters WF3 with full history. WF8 sees prior rehab attempt and is likely to recommend LEGAL_ESCALATION.'}
+];
+
+// =========================================================================
+// CONNECTIONS — {from, to, parallel?}
+// parallel=true renders as dashed (fan-out / fan-in branches)
+// =========================================================================
+const CONNS = [
+  // WF1
+  ['w1-trig','w1-q'], ['w1-q','w1-spl'], ['w1-spl','w1-sw'], ['w1-sw','w1-sms'], ['w1-sms','w1-log'],
+  // WF2 dispatch
+  ['w2-trig','w2-q'], ['w2-q','w2-http'], ['w2-http','w2-log'],
+  // WF2 callback
+  ['w2-cb-wh','w2-cb-cd'], ['w2-cb-cd','w2-cb-sw'], ['w2-cb-sw','w2-cb-up'],
+
+  // WF3
+  ['w3-wh','w3-if'], ['w3-if','w3-st'],
+  ['w3-st','w3-p1','par'], ['w3-st','w3-p2','par'], ['w3-st','w3-p3','par'],
+  ['w3-p1','w3-merge','par'], ['w3-p2','w3-merge','par'], ['w3-p3','w3-merge','par'],
+  ['w3-merge','w3-log'],
+
+  // WF3 → WF4 scheduled trigger
+  ['w3-p3','w4-exec','par'],
+
+  // WF4 dispatch
+  ['w4-exec','w4-http'], ['w4-http','w4-log'],
+
+  // WF4 callback + fan-out
+  ['w4-cb-wh','w4-cb-cd'], ['w4-cb-cd','w4-cb-sw'],
+  ['w4-cb-sw','w4-p1','par'], ['w4-cb-sw','w4-p2','par'], ['w4-cb-sw','w4-p3','par'],
+  ['w4-p1','w4-merge','par'], ['w4-p2','w4-merge','par'], ['w4-p3','w4-merge','par'],
+
+  // WF4 WhatsApp prompt → triggers WF5 when customer responds
+  ['w4-p2','w5-wh','par'],
+
+  // WF5
+  ['w5-wh','w5-if'], ['w5-if','w5-dl'], ['w5-dl','w5-ai'], ['w5-ai','w5-cd'],
+  ['w5-cd','w5-p1','par'], ['w5-cd','w5-p2','par'], ['w5-cd','w5-p3','par'],
+  ['w5-p2','w5-exec','par'],
+
+  // WF5 → WF6
+  ['w5-exec','w6-exec'],
+
+  // WF6
+  ['w6-exec','w6-crm'], ['w6-crm','w6-ag'], ['w6-ag','w6-geo'], ['w6-geo','w6-rank'],
+  ['w6-rank','w6-card'], ['w6-card','w6-wait'],
+
+  // WF6 → WF7 via supervisor resume
+  ['w6-wait','w7-res'],
+
+  // WF7
+  ['w7-res','w7-sw1'], ['w7-sw1','w7-as'], ['w7-as','w7-w2'], ['w7-w2','w7-sw2'],
+  ['w7-sw2','w7-p1','par'], ['w7-sw2','w7-p2','par'], ['w7-sw2','w7-p3','par'], ['w7-sw2','w7-p4','par'],
+
+  // WF7 → WF8
+  ['w7-p4','w8-exec','par'],
+
+  // WF8
+  ['w8-exec','w8-fetch'], ['w8-fetch','w8-ai'], ['w8-ai','w8-cd'],
+  ['w8-cd','w8-q'], ['w8-q','w8-log'],
+
+  // WF8 → WF9 (via tele queue)
+  ['w8-q','w9-wh1'],
+
+  // WF9 open
+  ['w9-wh1','w9-fet'], ['w9-fet','w9-ren'],
+
+  // WF9 submit
+  ['w9-wh2','w9-val'], ['w9-val','w9-em'], ['w9-em','w9-upd'], ['w9-upd','w9-sch'],
+
+  // WF9 → WF10
+  ['w9-sch','w10-trig'],
+
+  // WF10
+  ['w10-trig','w10-q'], ['w10-q','w10-s11-h'], ['w10-s11-h','w10-s11-w'], ['w10-s11-w','w10-s11-c'],
+  ['w10-q','w10-s12-s'], ['w10-s12-s','w10-s12-w'],
+  ['w10-s12-w','w10-s13-w'],
+  ['w10-s13-w','w10-s13-if'], ['w10-s13-if','w10-s13-u'],
+  ['w10-s13-u','w10-s13-r'], ['w10-s13-r','w10-s13-l'], ['w10-s13-l','w10-s13-a'],
+
+  // Failure path: case bounces again → back into WF3
+  ['w10-s13-if','w10-loop','par'],
+  ['w10-loop','w3-wh','par']
+];
+
+// =========================================================================
+// RENDER
+// =========================================================================
+const NODE_W = 170, NODE_H = 62;
+
+function renderNodes() {
+  var host = document.getElementById('nodes-host');
+  var html = '';
+  for (var i = 0; i < NODES.length; i++) {
+    var n = NODES[i];
+    html += '<div class="node n-'+n.type+'" style="left:'+n.x+'px;top:'+n.y+'px" data-desc="'+n.desc.replace(/"/g,'&quot;')+'">'
+          +   '<div class="node-wf">'+n.wf+'</div>'
+          +   '<div class="node-icon i-'+n.type+'">'+iconLetter(n.type)+'</div>'
+          +   '<div class="node-type">'+typeName(n.type)+'</div>'
+          +   '<div class="node-label">'+n.label+'</div>'
+          + '</div>';
+  }
+  host.insertAdjacentHTML('afterbegin', html);
+}
+
+function iconLetter(t) {
+  return ({schedule:'⏰',webhook:'WH',http:'⇄',code:'JS',switch:'SW',if:'IF',postgres:'DB',wait:'⏸',ai:'AI',sms:'SM',wa:'WA',exec:'EW',split:'◈',merge:'◈',validate:'✓'})[t] || '?';
+}
+function typeName(t) {
+  return ({schedule:'Schedule',webhook:'Webhook',http:'HTTP Request',code:'Code',switch:'Switch',if:'IF',postgres:'Postgres',wait:'Wait',ai:'AI Agent',sms:'SMS',wa:'WhatsApp',exec:'Execute WF',split:'Split In Batches',merge:'Merge',validate:'Validate'})[t] || t;
+}
+
+function nodeById(id) { for (var i=0;i<NODES.length;i++) if (NODES[i].id===id) return NODES[i]; return null; }
+
+function renderConnections() {
+  var svg = document.getElementById('svg');
+  var paths = '';
+  for (var i = 0; i < CONNS.length; i++) {
+    var c = CONNS[i];
+    var a = nodeById(c[0]), b = nodeById(c[1]);
+    if (!a || !b) continue;
+    var par = c[2] === 'par';
+    // Connect right-edge of A to left-edge of B (default),
+    // or route vertically for below-right targets.
+    var x1 = a.x + NODE_W;
+    var y1 = a.y + NODE_H/2;
+    var x2 = b.x;
+    var y2 = b.y + NODE_H/2;
+    // If B is far left or below, route with a kink
+    var midX;
+    if (x2 > x1 + 20) {
+      midX = x1 + Math.max(30, (x2 - x1) * 0.45);
+    } else {
+      // backward / same-column → route around
+      midX = x1 + 40;
+    }
+    var d = 'M '+x1+' '+y1+' C '+midX+' '+y1+', '+midX+' '+y2+', '+x2+' '+y2;
+    paths += '<path d="'+d+'" class="'+(par?'parallel':'')+'" marker-end="url(#'+(par?'arrow-par':'arrow')+')"/>';
+  }
+  svg.insertAdjacentHTML('beforeend', paths);
+}
+
+function renderLabels() {
+  // WF section labels floating on the canvas
+  var labels = [
+    {x:40,y:45,text:'WF1 · Pre-Due SMS'},
+    {x:40,y:265,text:'WF2 · Pre-Due Voice'},
+    {x:40,y:385,text:'WF2 callback'},
+    {x:860,y:45,text:'WF3 · Bounce Detection'},
+    {x:860,y:265,text:'WF4 · Discovery Voice'},
+    {x:860,y:405,text:'WF4 callback'},
+    {x:860,y:605,text:'WF5 · OCR Screenshot'},
+    {x:1880,y:45,text:'WF6 · Field Recommendation'},
+    {x:1880,y:305,text:'WF7 · Field Collection'},
+    {x:2660,y:45,text:'WF8 · AI Case Analysis'},
+    {x:2660,y:315,text:'WF9 · Tele Rehab (open)'},
+    {x:2660,y:445,text:'WF9 · Tele Rehab (submit)'},
+    {x:3460,y:45,text:'WF10 · Next-cycle (stage 11 confirm call)'},
+    {x:3460,y:195,text:'WF10 · stage 12 reminder'},
+    {x:3820,y:195,text:'WF10 · stage 13 monitor / close'},
+    {x:4000,y:445,text:'WF10 · failure loop-back'}
+  ];
+  var host = document.getElementById('labels-host');
+  var html = '';
+  for (var i=0;i<labels.length;i++) {
+    var l = labels[i];
+    html += '<div class="wf-label" style="left:'+l.x+'px;top:'+l.y+'px">'+l.text+'</div>';
+  }
+  host.insertAdjacentHTML('afterbegin', html);
+}
+
+// =========================================================================
+// ZOOM / PAN
+// =========================================================================
+var scale = 1;
+function applyScale() {
+  document.getElementById('canvas').style.transform = 'scale('+scale+')';
+  document.getElementById('zoom-lbl').textContent = Math.round(scale*100)+'%';
+}
+function zoom(d) { scale = Math.max(0.3, Math.min(1.5, scale + d)); applyScale(); }
+function zoomReset() { scale = 1; applyScale(); }
+function fitToWidth() {
+  var vp = document.getElementById('viewport').clientWidth - 20;
+  scale = Math.max(0.3, Math.min(1.5, vp / 4500));
+  applyScale();
+}
+
+// =========================================================================
+// INIT
+// =========================================================================
+renderLabels();
+renderNodes();
+renderConnections();
+
+// Keyboard zoom
+document.addEventListener('keydown', function(e) {
+  if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) { e.preventDefault(); zoom(0.1); }
+  if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); zoom(-0.1); }
+  if ((e.ctrlKey || e.metaKey) && e.key === '0') { e.preventDefault(); zoomReset(); }
+});
+</script>
+</body>
+</html>

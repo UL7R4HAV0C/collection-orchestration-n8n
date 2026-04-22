@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Collections — Simple n8n Workflow</title>
+<style>
+  :root {
+    --bg: #f4f2ed; --canvas-bg: #eceae4; --dot: rgba(0,0,0,0.10);
+    --text: #1a1a18; --text2: #5a5a56; --text3: #8a8a84;
+    --border: rgba(0,0,0,0.14); --panel: #ffffff;
+    --mono: 'SFMono-Regular', 'Consolas', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --t-schedule: #F5C518; --t-webhook: #0F9A63; --t-http: #3B82F6;
+    --t-code: #64748B; --t-switch: #F97316; --t-if: #F97316;
+    --t-postgres: #0E7490; --t-wait: #7C3AED; --t-ai: #E11D48;
+    --t-sms: #06B6D4; --t-wa: #25D366;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a18; --canvas-bg: #22221f; --dot: rgba(255,255,255,0.08);
+      --text: #e8e6df; --text2: #a8a69f; --text3: #6a6a64;
+      --border: rgba(255,255,255,0.14); --panel: #2a2a27;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { font-family: var(--sans); background: var(--bg); color: var(--text); display:flex; flex-direction:column; }
+  .topbar { padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--panel); display:flex; justify-content:space-between; align-items:center; gap:20px; flex-wrap:wrap; }
+  .topbar-title { font-size: 16px; font-weight: 600; }
+  .topbar-sub { font-size: 12px; color: var(--text3); margin-top: 2px; }
+  .topbar-controls { display:flex; gap:8px; align-items:center; }
+  .zoom-btn { background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:6px 12px; font-size:12px; cursor:pointer; color:var(--text); font-family:var(--mono); }
+  .zoom-btn:hover { background:var(--canvas-bg); }
+  .zoom-label { font-size:11px; color:var(--text3); font-family:var(--mono); min-width:50px; text-align:center; }
+  .legend-bar { padding: 10px 24px; border-bottom: 1px solid var(--border); background: var(--panel); display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+  .legend-label { font-size:10px; color:var(--text3); text-transform:uppercase; letter-spacing:.08em; font-weight:600; margin-right:4px; }
+  .legend-item { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text2); }
+  .legend-dot { width:11px; height:11px; border-radius:3px; }
+  .viewport { flex: 1; overflow: auto; background: var(--canvas-bg); background-image: radial-gradient(circle, var(--dot) 1px, transparent 1px); background-size: 22px 22px; position: relative; }
+  .canvas { position: relative; width: 3200px; height: 720px; transform-origin: 0 0; }
+  .band { position:absolute; top: 20px; height: 680px; border-radius: 14px; padding: 14px 12px 0; border: 1px dashed rgba(0,0,0,0.08); }
+  @media (prefers-color-scheme: dark) { .band { border-color: rgba(255,255,255,0.08); } }
+  .band-title { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.1em; margin-bottom:6px; }
+  .band-sub { font-size:10px; color:var(--text3); font-weight:500; font-family:var(--mono); }
+  .band-predue    { left:20px;   width:400px;  background:rgba(15,110,86,0.06); }
+  .band-bounce    { left:440px;  width:820px;  background:rgba(186,117,23,0.07); }
+  .band-field     { left:1280px; width:560px;  background:rgba(153,60,29,0.06); }
+  .band-rehab     { left:1860px; width:520px;  background:rgba(83,74,183,0.06); }
+  .band-nextcycle { left:2400px; width:780px;  background:rgba(24,95,165,0.06); }
+  .band-predue .band-title    { color:#0F6E56; }
+  .band-bounce .band-title    { color:#BA7517; }
+  .band-field .band-title     { color:#993C1D; }
+  .band-rehab .band-title     { color:#534AB7; }
+  .band-nextcycle .band-title { color:#185FA5; }
+  svg.connectors { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  svg.connectors path { fill: none; stroke: #94A3B8; stroke-width: 1.8; stroke-linecap: round; }
+  svg.connectors path.parallel { stroke-dasharray: 5 4; stroke: #9CA3AF; }
+  @media (prefers-color-scheme: dark) { svg.connectors path { stroke:#556273; } svg.connectors path.parallel { stroke:#6b7480; } }
+  .node { position: absolute; width: 170px; min-height: 62px; background: var(--panel); border: 1.5px solid var(--border); border-radius: 10px; padding: 8px 10px 8px 42px; font-size: 11.5px; line-height: 1.35; z-index: 2; cursor: default; transition: transform .12s, box-shadow .12s; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+  .node:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.12); z-index: 3; }
+  .node-icon { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: white; font-size: 12px; font-weight: 700; font-family: var(--mono); }
+  .node-type { font-size: 9px; color: var(--text3); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; margin-bottom: 2px; font-family: var(--mono); }
+  .node-label { font-size: 11.5px; font-weight: 500; color: var(--text); white-space: pre-line; word-break: break-word; }
+  .node-num { position: absolute; top: -8px; right: -6px; font-size: 9px; font-weight: 700; background: #1a1a18; color: #fff; padding: 2px 6px; border-radius: 4px; font-family: var(--mono); }
+  @media (prefers-color-scheme: dark) { .node-num { background:#e8e6df; color:#1a1a18; } }
+  .n-schedule { border-left: 4px solid var(--t-schedule); }
+  .n-webhook  { border-left: 4px solid var(--t-webhook); }
+  .n-http     { border-left: 4px solid var(--t-http); }
+  .n-code     { border-left: 4px solid var(--t-code); }
+  .n-switch   { border-left: 4px solid var(--t-switch); }
+  .n-if       { border-left: 4px solid var(--t-if); }
+  .n-postgres { border-left: 4px solid var(--t-postgres); }
+  .n-wait     { border-left: 4px solid var(--t-wait); }
+  .n-ai       { border-left: 4px solid var(--t-ai); }
+  .n-sms      { border-left: 4px solid var(--t-sms); }
+  .n-wa       { border-left: 4px solid var(--t-wa); }
+  .i-schedule { background: var(--t-schedule); }
+  .i-webhook  { background: var(--t-webhook); }
+  .i-http     { background: var(--t-http); }
+  .i-code     { background: var(--t-code); }
+  .i-switch   { background: var(--t-switch); }
+  .i-if       { background: var(--t-if); }
+  .i-postgres { background: var(--t-postgres); }
+  .i-wait     { background: var(--t-wait); }
+  .i-ai       { background: var(--t-ai); }
+  .i-sms      { background: var(--t-sms); }
+  .i-wa       { background: var(--t-wa); }
+  .trigger-tag { position: absolute; font-size: 9px; font-weight: 700; color: #fff; background: #0F9A63; padding: 2px 6px; border-radius: 3px; letter-spacing: .04em; font-family: var(--mono); z-index: 3; }
+  .trigger-tag.sched { background: #F5C518; color:#633806; }
+  .node[data-desc]:hover::after { content: attr(data-desc); position: absolute; top: calc(100% + 6px); left: 0; min-width: 180px; max-width: 260px; background: #1a1a18; color: #e8e6df; font-size: 11px; font-weight: 400; line-height: 1.5; padding: 8px 10px; border-radius: 6px; z-index: 10; pointer-events: none; white-space: normal; box-shadow: 0 6px 20px rgba(0,0,0,0.2); }
+  footer { padding: 10px 24px; border-top: 1px solid var(--border); background: var(--panel); font-size: 11px; color: var(--text3); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Collections Orchestration — Simple View</div>
+      <div class="topbar-sub">The same flow stripped to its essence · 20 nodes · single workflow · tells the story without implementation noise</div>
+    </div>
+    <div class="topbar-controls">
+      <button class="zoom-btn" onclick="zoom(-0.1)">−</button>
+      <span class="zoom-label" id="zoom-lbl">100%</span>
+      <button class="zoom-btn" onclick="zoom(0.1)">+</button>
+      <button class="zoom-btn" onclick="zoomReset()">Reset</button>
+      <button class="zoom-btn" onclick="fitToWidth()">Fit width</button>
+    </div>
+  </div>
+  <div class="legend-bar">
+    <span class="legend-label">Node types:</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-schedule)"></span>Schedule</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-webhook)"></span>Webhook</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-http)"></span>HTTP Request</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-switch)"></span>Switch / IF</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-code)"></span>Code</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-wait)"></span>Wait</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-ai)"></span>AI Agent</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-sms)"></span>SMS</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--t-wa)"></span>WhatsApp</span>
+    <span class="legend-item" style="margin-left:auto;font-size:10px;color:var(--text3)"><i>Dashed lines = parallel / async paths · Triggers are color-tagged</i></span>
+  </div>
+  <div class="viewport" id="viewport">
+    <div class="canvas" id="canvas">
+      <div class="band band-predue"><div class="band-title">Pre-Due</div><div class="band-sub">reminders</div></div>
+      <div class="band band-bounce"><div class="band-title">Bounce Response</div><div class="band-sub">detect · discover · confirm</div></div>
+      <div class="band band-field"><div class="band-title">Field Resolution</div><div class="band-sub">supervisor + field agent</div></div>
+      <div class="band band-rehab"><div class="band-title">NACH Rehab</div><div class="band-sub">analysis + re-register</div></div>
+      <div class="band band-nextcycle"><div class="band-title">Next Cycle</div><div class="band-sub">verify · close OR loop</div></div>
+      <svg class="connectors" id="svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#94A3B8"/></marker>
+          <marker id="arrow-par" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#9CA3AF"/></marker>
+        </defs>
+      </svg>
+      <div id="nodes-host"></div>
+    </div>
+  </div>
+  <footer>
+    <span>Simple single-workflow view · Collections Orchestration</span>
+    <span>Hover nodes for details · +/− to zoom</span>
+  </footer>
+<script>
+// 20 essential nodes — the story without the implementation noise.
+const NODES = [
+  // Pre-Due
+  {id:'n1', type:'schedule', n:1, x:60,   y:200, label:'Schedule\n(daily)',           desc:'Daily cron. Finds EMIs due in 10 / 5 / 1 days.', trig:'sched'},
+  {id:'n2', type:'sms',      n:2, x:240,  y:200, label:'Pre-due\nreminders',          desc:'Sends SMS (T-10, T-1) and places voice confirmation call (T-5) via provider APIs.'},
+
+  // Bounce
+  {id:'n3', type:'webhook',  n:3, x:480,  y:100, label:'Webhook\nNACH bounce',        desc:'NACH processor posts return-file event on bounce.', trig:'wh'},
+  {id:'n4', type:'sms',      n:4, x:680,  y:100, label:'Bounce alert\n+ risk raise',  desc:'Parallel: SMS with payment link, risk service priority bump.'},
+  {id:'n5', type:'wait',     n:5, x:880,  y:100, label:'Wait\nuntil T+1',             desc:'Holds execution until next morning — substitutes what a scheduled sub-workflow would do.'},
+  {id:'n6', type:'http',     n:6, x:1080, y:100, label:'Voice call\n(discovery)',     desc:'Outbound voice call. LLM agent asks customer WHY. Returns structured reason_code.'},
+  {id:'n7', type:'switch',   n:7, x:480,  y:280, label:'Switch\non reason',           desc:'ACCT_SEIZED → ask for screenshot · DISPUTE → human · INSUFFICIENT_BALANCE → payment link · etc.'},
+  {id:'n8', type:'webhook',  n:8, x:680,  y:280, label:'Webhook\nWA screenshot',      desc:'Customer sends screenshot of bank error on WhatsApp.', trig:'wh'},
+  {id:'n9', type:'ai',       n:9, x:880,  y:280, label:'Vision OCR\n+ confirm',       desc:'Vision LLM extracts error text, bank, classification. Cross-checks verbal reason: CONFIRMED / CONTRADICTED / INCONCLUSIVE.'},
+
+  // Field
+  {id:'n10', type:'http',    n:10, x:1300, y:200, label:'Build field\nrecommendation', desc:'Fetches address, ranks nearest available field agents, posts card to supervisor UI.'},
+  {id:'n11', type:'wait',    n:11, x:1480, y:200, label:'Wait\nsupervisor',            desc:'Suspends until supervisor approves / rejects · 8h timeout.'},
+  {id:'n12', type:'http',    n:12, x:1660, y:200, label:'Dispatch\n+ receipt',         desc:'Pushes case to field-agent app, waits for COLLECTED, records cash, sends WhatsApp receipt.'},
+
+  // Rehab
+  {id:'n13', type:'ai',      n:13, x:1880, y:200, label:'AI case\nanalysis',           desc:'LLM reads full case thread. Outputs structured resolution_path: NACH_REREGISTER · RESTRUCTURE · LEGAL · MONITOR.'},
+  {id:'n14', type:'webhook', n:14, x:2060, y:200, label:'Webhook\ntele submit',        desc:'Tele-caller submits new e-mandate details after walking customer through netbanking consent.', trig:'wh'},
+  {id:'n15', type:'http',    n:15, x:2240, y:200, label:'Register\ne-mandate',         desc:'Submits new NACH mandate to NPCI flow.'},
+
+  // Next cycle
+  {id:'n16', type:'wait',    n:16, x:2420, y:200, label:'Wait\nuntil next due',        desc:'Bridges days–weeks until next billing cycle.'},
+  {id:'n17', type:'wa',      n:17, x:2600, y:200, label:'Confirm call\n+ reminder',    desc:'Post-rehab voice call + T-1 WhatsApp reminder referencing new account.'},
+  {id:'n18', type:'webhook', n:18, x:2780, y:200, label:'Webhook\nNACH result',        desc:'NACH processor posts success or fail event for the new mandate.', trig:'wh'},
+  {id:'n19', type:'if',      n:19, x:2960, y:200, label:'IF\nsuccess?',                desc:'Yes → close the case and clear risk flag. No → route back into the bounce section.'},
+  {id:'n20', type:'postgres',n:20, x:2960, y:380, label:'Close case\n+ clear flag',    desc:'State = CLOSED · risk flag cleared · closure metric emitted.'}
+];
+
+const CONNS = [
+  ['n1','n2'],
+
+  ['n3','n4'],['n4','n5'],['n5','n6'],
+  ['n6','n7'],
+  ['n7','n8','par'],
+  ['n8','n9'],
+  ['n9','n10','par'],
+  ['n7','n10','par'],
+
+  ['n10','n11'],['n11','n12'],
+  ['n12','n13'],['n13','n14','par'],
+  ['n14','n15'],['n15','n16'],
+  ['n16','n17'],['n17','n18'],['n18','n19'],
+  ['n19','n20'],
+  ['n19','n3','par']
+];
+
+const NODE_W = 170, NODE_H = 62;
+function iconLetter(t) { return ({schedule:'⏰',webhook:'WH',http:'⇄',code:'JS',switch:'SW',if:'IF',postgres:'DB',wait:'⏸',ai:'AI',sms:'SM',wa:'WA'})[t] || '?'; }
+function typeName(t)  { return ({schedule:'Schedule',webhook:'Webhook',http:'HTTP Request',code:'Code',switch:'Switch',if:'IF',postgres:'Postgres',wait:'Wait',ai:'AI Agent',sms:'SMS',wa:'WhatsApp'})[t] || t; }
+function nodeById(id) { for (var i=0;i<NODES.length;i++) if (NODES[i].id===id) return NODES[i]; return null; }
+
+function renderNodes() {
+  var host = document.getElementById('nodes-host');
+  var html = '';
+  for (var i = 0; i < NODES.length; i++) {
+    var n = NODES[i];
+    html += '<div class="node n-'+n.type+'" style="left:'+n.x+'px;top:'+n.y+'px" data-desc="'+n.desc.replace(/"/g,'&quot;')+'">'
+          + '<div class="node-num">#'+n.n+'</div>'
+          + '<div class="node-icon i-'+n.type+'">'+iconLetter(n.type)+'</div>'
+          + '<div class="node-type">'+typeName(n.type)+'</div>'
+          + '<div class="node-label">'+n.label+'</div>'
+          + '</div>';
+    if (n.trig) {
+      var cls = n.trig === 'sched' ? 'sched' : '';
+      var txt = n.trig === 'sched' ? 'SCHEDULED' : 'WEBHOOK IN';
+      html += '<div class="trigger-tag '+cls+'" style="left:'+(n.x-4)+'px;top:'+(n.y-18)+'px">'+txt+'</div>';
+    }
+  }
+  host.insertAdjacentHTML('afterbegin', html);
+}
+
+function renderConnections() {
+  var svg = document.getElementById('svg');
+  var paths = '';
+  for (var i = 0; i < CONNS.length; i++) {
+    var c = CONNS[i];
+    var a = nodeById(c[0]), b = nodeById(c[1]);
+    if (!a || !b) continue;
+    var par = c[2] === 'par';
+    var x1 = a.x + NODE_W, y1 = a.y + NODE_H/2;
+    var x2 = b.x, y2 = b.y + NODE_H/2;
+    var midX;
+    if (x2 > x1 + 20) midX = x1 + Math.max(30, (x2 - x1) * 0.45);
+    else midX = x1 + 40;
+    var d = 'M '+x1+' '+y1+' C '+midX+' '+y1+', '+midX+' '+y2+', '+x2+' '+y2;
+    paths += '<path d="'+d+'" class="'+(par?'parallel':'')+'" marker-end="url(#'+(par?'arrow-par':'arrow')+')"/>';
+  }
+  svg.insertAdjacentHTML('beforeend', paths);
+}
+
+var scale = 1;
+function applyScale() { document.getElementById('canvas').style.transform = 'scale('+scale+')'; document.getElementById('zoom-lbl').textContent = Math.round(scale*100)+'%'; }
+function zoom(d) { scale = Math.max(0.3, Math.min(1.5, scale + d)); applyScale(); }
+function zoomReset() { scale = 1; applyScale(); }
+function fitToWidth() { var vp = document.getElementById('viewport').clientWidth - 20; scale = Math.max(0.3, Math.min(1.5, vp / 3200)); applyScale(); }
+
+renderNodes();
+renderConnections();
+
+document.addEventListener('keydown', function(e) {
+  if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) { e.preventDefault(); zoom(0.1); }
+  if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); zoom(-0.1); }
+  if ((e.ctrlKey || e.metaKey) && e.key === '0') { e.preventDefault(); zoomReset(); }
+});
+</script>
+</body>
+</html>
