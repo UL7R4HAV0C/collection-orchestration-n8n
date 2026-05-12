@@ -46,6 +46,63 @@ n8n/workflows/*.json             ← The built artifacts
 
 ---
 
+## ⏰ Pick Up Here Tomorrow (2026-05-13)
+
+### Step 1 — Set up the 3 credentials you already have (n8n UI → Settings → Credentials)
+
+| Credential | Type | Key values |
+|---|---|---|
+| `Collections Postgres` | Postgres | Host: `postgres`, Port: `5432`, DB: `n8n`, User/Pass from `.env` |
+| `Collections AWS` | AWS | Region: `ap-south-1`, your Access Key + Secret |
+| `Voice Bot API (Sarvam AI)` | Header Auth | Header: `api-subscription-key`, Value: your Sarvam AI key |
+
+### Step 2 — Run the credential assignment script
+
+```
+PowerShell: python scripts/assign_credentials.py
+```
+
+This auto-wires all 11 workflows to the credentials above.
+
+### Step 3 — Sign up for Twilio + Razorpay (free, ~25 min total)
+
+**Twilio** ([twilio.com](https://twilio.com)):
+- Free trial, no card needed, ~$15 credit included
+- Get a trial phone number (for SMS + voice calls)
+- WhatsApp: Messaging → Try it out → Send a WhatsApp message (Sandbox, no approval needed)
+- Then add `Collections Twilio` credential in n8n (Account SID + Auth Token)
+
+**Razorpay** ([razorpay.com](https://razorpay.com)):
+- Free account, use Test Mode keys (`rzp_test_...`) — no real money
+- Dashboard → Settings → API Keys → Generate Test Key
+- Then add `Collections Razorpay` credential in n8n (HTTP Basic Auth: Key ID as user, Secret as password)
+
+### Step 4 — Run assign_credentials.py again
+
+After adding Twilio + Razorpay credentials, run the script once more to wire them to the remaining nodes.
+
+### Step 5 — Create S3 bucket + fill placeholders
+
+Create an S3 bucket in ap-south-1 for OCR screenshots. Then open these workflows in n8n UI and replace:
+
+| Placeholder | Replace with | Workflow |
+|---|---|---|
+| `REPLACE_WITH_BUCKET_NAME` | Your S3 bucket name | `wf_ocr_screenshot` (2 places) |
+| `REPLACE_WITH_TWILIO_NUMBER` | Your Twilio India number | All voice/SMS workflows |
+| `REPLACE_WITH_TWILIO_WHATSAPP_NUMBER` | Your Twilio WhatsApp number | `wf_field_collection`, `wf_next_cycle_monitor` |
+| `REPLACE_WITH_SUPERVISOR_PHONE` | Supervisor's phone | `wf_field_recommend` |
+| `REPLACE_WITH_TELE_CALLER_PHONE` | Anjali's phone | `wf_tele_rehab` |
+
+### Step 6 — Enable Bedrock model access
+
+AWS Console → Bedrock → Model access → ap-south-1 → enable `anthropic.claude-3-5-sonnet-20241022-v2:0`
+
+### Step 7 — First live test
+
+Run the test sequence from the **End-to-End Test Sequence** section below.
+
+---
+
 ## Current Status
 
 ### ✅ Plan 1: Infrastructure — DONE
