@@ -1,0 +1,129 @@
+{
+  "name": "wf_case_analysis",
+  "nodes": [
+    {
+      "id": "b8c9d0e1-0008-0008-0008-000000000001",
+      "name": "Called after COLLECTED",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {}
+    },
+    {
+      "id": "b8c9d0e1-0008-0008-0008-000000000002",
+      "name": "Get Full Case Thread",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [480, 300],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT loan_id, customer_name, emi_amount, nach_return_code, reason_code, ocr_extracted_text, ocr_bank_detected, ocr_classification, ocr_confidence, voice_call_summary, field_status, field_receipt_number FROM case_state WHERE loan_id = '{{ $json.loan_id }}' LIMIT 1"
+      },
+      "credentials": {
+        "postgres": {"id": "1", "name": "Collections Postgres"}
+      }
+    },
+    {
+      "id": "b8c9d0e1-0008-0008-0008-000000000003",
+      "name": "Build Bedrock Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [710, 300],
+      "parameters": {
+        "jsCode": "const c = $input.first().json;\n\nconst systemPrompt = 'You are an AI collections case analyst for an Indian lending company. Analyze the collections case and determine the best resolution path. Respond ONLY with valid JSON, no other text.';\n\nconst userPrompt = `Analyze this case:\\n\\nLOAN: ${c.loan_id} | Customer: ${c.customer_name}\\nNACH Return: ${c.nach_return_code}\\nCustomer Reason: ${c.reason_code}\\nOCR Evidence: ${c.ocr_extracted_text}\\nBank: ${c.ocr_bank_detected} | Classification: ${c.ocr_classification} | Confidence: ${c.ocr_confidence}\\nVoice Summary: ${c.voice_call_summary}\\nPayment Recovered: ${c.field_status === 'COLLECTED' ? 'Yes via field agent, receipt ' + c.field_receipt_number : 'No'}\\n\\nRespond with JSON:\\n{\\n  \"resolution_path\": \"NACH_REREGISTER\" or \"LEGAL_ACTION\" or \"PAYMENT_PLAN\" or \"MANUAL_REVIEW\",\\n  \"case_summary\": \"max 200 word summary\",\\n  \"tele_brief\": \"max 100 word brief for tele-caller\",\\n  \"priority\": \"HIGH\" or \"MEDIUM\" or \"LOW\"\\n}`;\n\nreturn [{\n  json: {\n    loan_id: c.loan_id,\n    system_prompt: systemPrompt,\n    user_prompt: userPrompt\n  }\n}];"
+      }
+    },
+    {
+      "id": "b8c9d0e1-0008-0008-0008-000000000004",
+      "name": "Call AWS Bedrock Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://bedrock-runtime.ap-south-1.amazonaws.com/model/anthropic.claude-3-5-sonnet-20241022-v2:0/invoke",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "Content-Type", "value": "application/json"}
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={\n  \"anthropic_version\": \"bedrock-2023-05-31\",\n  \"max_tokens\": 1024,\n  \"system\": \"{{ $json.system_prompt }}\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"{{ $json.user_prompt }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "credentials": {
+        "aws": {"id": "5", "name": "Collections AWS"}
+      }
+    },
+    {
+      "id": "b8c9d0e1-0008-0008-0008-000000000005",
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1170, 300],
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst content = response.content?.[0]?.text || '{}';\n\nlet parsed;\ntry {\n  parsed = JSON.parse(content);\n} catch (e) {\n  parsed = {\n    resolution_path: 'MANUAL_REVIEW',\n    case_summary: 'AI analysis failed to parse — manual review required.',\n    tele_brief: 'Please review this case manually.',\n    priority: 'HIGH'\n  };\n}\n\nreturn [{\n  json: {\n    loan_id: $('Get Full Case Thread').item.json.loan_id,\n    ai_resolution_path: parsed.resolution_path || 'MANUAL_REVIEW',\n    ai_case_summary: parsed.case_summary || 'No summary available.',\n    tele_brief: parsed.tele_brief || 'Review case manually.',\n    priority: parsed.priority || 'HIGH'\n  }\n}];"
+      }
+    },
+    {
+      "id": "b8c9d0e1-0008-0008-0008-000000000006",
+      "name": "Write Resolution Path",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1400, 300],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE case_state SET ai_resolution_path = '{{ $json.ai_resolution_path }}', ai_case_summary = '{{ $json.ai_case_summary }}', case_status = 'REHAB_ALLOCATED', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
+      },
+      "credentials": {
+        "postgres": {"id": "1", "name": "Collections Postgres"}
+      }
+    },
+    {
+      "id": "b8c9d0e1-0008-0008-0008-000000000007",
+      "name": "Trigger Tele Rehab",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1630, 300],
+      "parameters": {
+        "source": "database",
+        "workflowId": {"__rl": true, "value": "wf_tele_rehab", "mode": "name"},
+        "options": {"waitForSubWorkflow": false},
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $json.loan_id }}",
+            "tele_brief": "={{ $json.tele_brief }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Called after COLLECTED": {
+      "main": [[{"node": "Get Full Case Thread", "type": "main", "index": 0}]]
+    },
+    "Get Full Case Thread": {
+      "main": [[{"node": "Build Bedrock Prompt", "type": "main", "index": 0}]]
+    },
+    "Build Bedrock Prompt": {
+      "main": [[{"node": "Call AWS Bedrock Claude", "type": "main", "index": 0}]]
+    },
+    "Call AWS Bedrock Claude": {
+      "main": [[{"node": "Parse AI Response", "type": "main", "index": 0}]]
+    },
+    "Parse AI Response": {
+      "main": [[{"node": "Write Resolution Path", "type": "main", "index": 0}]]
+    },
+    "Write Resolution Path": {
+      "main": [[{"node": "Trigger Tele Rehab", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {"executionOrder": "v1"},
+  "staticData": null,
+  "tags": []
+}
