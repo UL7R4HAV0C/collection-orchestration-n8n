@@ -11,4 +11,4 @@ ON CONFLICT (loan_id) DO NOTHING;
 -- lat/lng below are example Bengaluru coordinates; update to match Prem's CRM address
 INSERT INTO field_agents (name, lat, lng, available)
 VALUES ('Ramesh', 12.9716, 77.5946, true)
-ON CONFLICT DO NOTHING;
+ON CONFLICT (name) DO UPDATE SET available = TRUE;

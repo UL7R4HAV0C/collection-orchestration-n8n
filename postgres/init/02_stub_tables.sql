@@ -26,3 +26,8 @@ CREATE TABLE IF NOT EXISTS field_agents (
   current_case_id UUID REFERENCES case_state(id),
   created_at      TIMESTAMPTZ DEFAULT now()
 );
+
+-- Unique name per agent (demo constraint — enables idempotent seed)
+CREATE UNIQUE INDEX IF NOT EXISTS idx_field_agents_name ON field_agents(name);
+-- Index for FK lookups: "which agent is on case X?"
+CREATE INDEX IF NOT EXISTS idx_field_agents_current_case ON field_agents(current_case_id);
