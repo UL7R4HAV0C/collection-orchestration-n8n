@@ -13,8 +13,12 @@ CREATE TABLE IF NOT EXISTS case_state (
   emi_due_date            DATE,
 
   -- PHASE TRACKING
-  case_status             VARCHAR NOT NULL DEFAULT 'PRE_DUE',
-  current_phase           INT DEFAULT 1,
+  case_status             VARCHAR NOT NULL DEFAULT 'PRE_DUE' CHECK (case_status IN (
+                            'PRE_DUE','BOUNCED','REASON_DISCOVERED','OCR_CONFIRMED',
+                            'FIELD_PENDING','FIELD_DISPATCHED','COLLECTED',
+                            'REHAB_ALLOCATED','NACH_REREGISTERED','NEXT_CYCLE','CLOSED'
+                          )),
+  current_phase           INT DEFAULT 1 CHECK (current_phase BETWEEN 1 AND 5),
   created_at              TIMESTAMPTZ DEFAULT now(),
   updated_at              TIMESTAMPTZ DEFAULT now(),
 
@@ -34,7 +38,7 @@ CREATE TABLE IF NOT EXISTS case_state (
   ocr_extracted_text      TEXT,
   ocr_bank_detected       VARCHAR,
   ocr_classification      VARCHAR,
-  ocr_confidence          FLOAT,
+  ocr_confidence          NUMERIC(4,3),
   ocr_screenshot_s3_url   VARCHAR,
 
   -- FIELD RESOLUTION (written by wf_field_recommend + wf_field_collection)
@@ -68,6 +72,9 @@ CREATE TABLE IF NOT EXISTS case_state (
 CREATE INDEX IF NOT EXISTS idx_case_state_status  ON case_state(case_status);
 -- Sub-workflows look up by loan_id from incoming webhook payloads
 CREATE INDEX IF NOT EXISTS idx_case_state_loan_id ON case_state(loan_id);
+
+-- Prevent duplicate cases for the same loan+EMI cycle
+CREATE UNIQUE INDEX IF NOT EXISTS idx_case_state_loan_due ON case_state(loan_id, emi_due_date);
 
 -- Auto-update updated_at on any row change
 CREATE OR REPLACE FUNCTION set_updated_at()
