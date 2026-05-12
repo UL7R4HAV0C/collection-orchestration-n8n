@@ -1,0 +1,104 @@
+{
+  "name": "wf_pre_due_sms",
+  "nodes": [
+    {
+      "id": "a1b2c3d4-0001-0001-0001-000000000001",
+      "name": "Daily EMI Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0001-0001-0001-000000000002",
+      "name": "Get Due Loans",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [480, 300],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT l.loan_id, l.customer_name, l.customer_phone, l.emi_amount, l.emi_due_date, COALESCE(c.case_status, 'NEW') as case_status FROM loan_accounts l LEFT JOIN case_state c ON c.loan_id = l.loan_id AND c.case_status NOT IN ('COLLECTED','CLOSED') WHERE l.emi_due_date - CURRENT_DATE IN (10, 1) AND COALESCE(c.case_status, 'NEW') IN ('PRE_DUE','NEW')"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0001-0001-0001-000000000003",
+      "name": "Build SMS Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [710, 300],
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map(item => {\n  const loan = item.json;\n  const daysUntilDue = Math.round(\n    (new Date(loan.emi_due_date) - new Date()) / (1000 * 60 * 60 * 24)\n  );\n  let body;\n  if (daysUntilDue >= 9) {\n    body = `Dear ${loan.customer_name}, your EMI of \\u20b9${loan.emi_amount} is due on ${loan.emi_due_date}. Please ensure sufficient balance in your linked account. \\u2014 Collections Team`;\n  } else {\n    body = `Reminder: Your EMI of \\u20b9${loan.emi_amount} will be auto-debited tomorrow (${loan.emi_due_date}). Please ensure your account has sufficient balance. \\u2014 Collections Team`;\n  }\n  return { json: { loan_id: loan.loan_id, to: loan.customer_phone, body, emi_due_date: loan.emi_due_date } };\n});"
+      }
+    },
+    {
+      "id": "a1b2c3d4-0001-0001-0001-000000000004",
+      "name": "Send SMS via Twilio",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [940, 300],
+      "parameters": {
+        "operation": "send",
+        "from": "REPLACE_WITH_TWILIO_NUMBER",
+        "to": "={{ $json.to }}",
+        "message": "={{ $json.body }}"
+      },
+      "credentials": {
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0001-0001-0001-000000000005",
+      "name": "Upsert Case State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1170, 300],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO case_state (loan_id, customer_name, customer_phone, customer_whatsapp, emi_amount, emi_due_date, case_status, current_phase) SELECT loan_id, customer_name, customer_phone, customer_whatsapp, emi_amount, emi_due_date, 'PRE_DUE', 1 FROM loan_accounts WHERE loan_id = '{{ $json.loan_id }}' ON CONFLICT (loan_id, emi_due_date) DO UPDATE SET case_status = 'PRE_DUE', updated_at = now()"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily EMI Check": {
+      "main": [[{"node": "Get Due Loans", "type": "main", "index": 0}]]
+    },
+    "Get Due Loans": {
+      "main": [[{"node": "Build SMS Text", "type": "main", "index": 0}]]
+    },
+    "Build SMS Text": {
+      "main": [[{"node": "Send SMS via Twilio", "type": "main", "index": 0}]]
+    },
+    "Send SMS via Twilio": {
+      "main": [[{"node": "Upsert Case State", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": []
+}
