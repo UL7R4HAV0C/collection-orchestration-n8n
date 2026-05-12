@@ -6,7 +6,7 @@
 
 **Architecture:** Each workflow is created in the n8n UI, exported as JSON, and committed to `n8n/workflows/`. The Orchestrator reads `case_status` from Postgres and routes events to sub-workflows via Execute Workflow nodes. All external API calls use n8n's HTTP Request node with credentials stored in n8n's encrypted credential store.
 
-**Tech Stack:** n8n 2.20.6, PostgreSQL 16, Twilio (SMS/WhatsApp), Sarvam AI (STT/TTS) + Exotel (telephony), AWS Textract (OCR), AWS Bedrock Claude (AI analysis), Razorpay (payment links)
+**Tech Stack:** n8n 2.20.6, PostgreSQL 16, Twilio (SMS/WhatsApp), Amazon Connect (outbound calls + recording), Sarvam AI Saaras v3 (STT transcription), AWS Textract (OCR), AWS Bedrock Claude (AI analysis), Razorpay (payment links)
 
 > **Prerequisites:** Plan 1 complete — n8n running at `http://localhost:5678`, all 5 credentials configured, `case_state` + stub tables seeded, ngrok tunnel active.
 
@@ -35,14 +35,105 @@ n8n/
 
 ## Voice Bot Architecture Note
 
-Sarvam AI provides STT and TTS only — not outbound call placement. The voice bot stack is:
+Sarvam AI provides STT only — not outbound call placement. Amazon Connect handles the actual call. The full stack:
 
 ```
-n8n (triggers call) → Exotel API (places call) → Sarvam AI STT (transcribes speech)
-                    ← Exotel webhook (call outcome) ← Sarvam AI TTS (speaks to customer)
+n8n → Amazon Connect API (initiates outbound call)
+     → Connect Contact Flow runs (script, records call to S3)
+     → Call ends → Lambda POSTs to n8n webhook with S3 recording path
+n8n → downloads recording from S3 → Sarvam AI /speech-to-text (Saaras v3)
+     → transcript → reason code extraction → case_state update
 ```
 
-All voice bot nodes are tagged `# SWAPPABLE: voice provider` in n8n node descriptions. The Exotel API key must be added as a new n8n credential: type `Header Auth`, name `Voice Bot Exotel`, header `api-key`.
+All voice bot n8n nodes are tagged `# SWAPPABLE: voice provider` in their description fields.
+
+**No new credential needed** — Amazon Connect uses the existing `Collections AWS` credential (AWS Signature V4). You will need to configure Connect itself in AWS console (see Task 0 below).
+
+## Task 0: Amazon Connect one-time setup (manual, AWS console)
+
+Do this before building any voice workflow. Takes ~30 minutes.
+
+- [ ] **Step 1: Create Amazon Connect instance**
+
+AWS Console → Amazon Connect → Create instance
+- Identity management: Store in Amazon Connect
+- Instance alias: `collections` (or similar)
+- Enable inbound + outbound calls
+- Enable call recording → S3 bucket: use your existing bucket under prefix `connect-recordings/`
+
+- [ ] **Step 2: Claim an Indian phone number**
+
+In Connect console → Phone numbers → Claim a number
+- Country: India (+91)
+- Type: DID (Direct Inward Dialing)
+- Assign to: Default contact flow for now
+
+Note the phone number — this is the `SourcePhoneNumber` for all outbound calls.
+
+- [ ] **Step 3: Create a Contact Flow for outbound calls**
+
+Connect console → Contact flows → Create contact flow → name it `Collections Outbound`
+
+Add these blocks in order:
+1. **Set recording behavior** — record from agent and customer
+2. **Play prompt** — "Hello, this is a call from the Collections Team regarding your loan account."
+3. **Get customer input** — ask the customer to speak (captures their response)
+4. **Invoke AWS Lambda** — call a Lambda function that POSTs to n8n (see Step 4)
+5. **Disconnect**
+
+Note the Contact Flow ID from the ARN: `arn:aws:connect:region:account:instance/INSTANCE_ID/contact-flow/FLOW_ID`
+
+- [ ] **Step 4: Create Lambda to webhook n8n**
+
+Create a Lambda function `connect-to-n8n` in the same AWS region:
+
+```python
+import json
+import urllib.request
+
+N8N_WEBHOOK_URL = "https://your-ngrok-url/webhook/voice-outcome"
+
+def lambda_handler(event, context):
+    contact_id = event.get("ContactId")
+    attributes = event.get("Details", {}).get("ContactData", {}).get("Attributes", {})
+    recording_s3_key = f"connect-recordings/{contact_id}_call_recording.wav"
+    
+    payload = {
+        "contact_id": contact_id,
+        "loan_id": attributes.get("loan_id"),
+        "call_type": attributes.get("call_type"),
+        "recording_s3_key": recording_s3_key
+    }
+    
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        N8N_WEBHOOK_URL,
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST"
+    )
+    urllib.request.urlopen(req, timeout=5)
+    return {"statusCode": 200}
+```
+
+Deploy this Lambda and add it to the Contact Flow's "Invoke AWS Lambda" block.
+
+- [ ] **Step 5: Note your Connect instance details**
+
+Save these — they go into n8n HTTP Request nodes:
+```
+CONNECT_INSTANCE_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+CONNECT_CONTACT_FLOW_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+CONNECT_SOURCE_PHONE=+911234567890
+CONNECT_REGION=ap-south-1
+```
+
+Add them to `.env` (and `.env.example` with placeholder values):
+```
+CONNECT_INSTANCE_ID=your-connect-instance-id
+CONNECT_CONTACT_FLOW_ID=your-contact-flow-id
+CONNECT_SOURCE_PHONE=+91xxxxxxxxxx
+```
 
 ---
 
@@ -264,20 +355,13 @@ Schedule Trigger → Postgres (get PRE_DUE loans at T-5) → HTTP Request (Exote
 
 > **SWAPPABLE:** Voice provider is Exotel + Sarvam AI. Contact your Exotel account team for the exact outbound call API endpoint and agent configuration. Structure below uses Exotel's standard API.
 
-- [ ] **Step 1: Add credential for Exotel**
+- [ ] **Step 1: Create workflow `wf_pre_due_voice` in n8n UI**
 
-In n8n UI: Settings → Credentials → Add → `Header Auth`
-- Name: `Voice Bot Exotel`  
-- Header Name: `Authorization`
-- Header Value: `Basic BASE64(api_key:api_token)` (base64 of your Exotel API key:token)
-
-- [ ] **Step 2: Create workflow `wf_pre_due_voice` in n8n UI**
-
-- [ ] **Step 3: Schedule Trigger**
+- [ ] **Step 2: Schedule Trigger**
 - Cron: `0 9 * * *` (9 AM daily)
 - Name: `Daily T-5 Check`
 
-- [ ] **Step 4: Postgres — get loans 5 days from due**
+- [ ] **Step 3: Postgres — get loans 5 days from due**
 - Operation: `Execute Query`
 - Query:
 ```sql
@@ -289,21 +373,32 @@ WHERE l.emi_due_date - CURRENT_DATE = 5
 ```
 - Name: `Get T-5 Loans`
 
-- [ ] **Step 5: HTTP Request — Exotel outbound call**
+- [ ] **Step 4: HTTP Request — Amazon Connect outbound call**
 
-> # SWAPPABLE: voice bot vendor (currently Exotel + Sarvam AI)
-> Replace URL and body with your Exotel account SID and flow ID.
+> # SWAPPABLE: voice provider (currently Amazon Connect)
 
 - Method: `POST`
-- URL: `https://api.exotel.com/v1/Accounts/{{ $credentials.accountSid }}/Calls/connect`
-- Authentication: `Predefined Credential Type` → `Voice Bot Exotel`
-- Body (Form Data):
-  - `From`: your Exotel virtual number
-  - `To`: `={{ $json.customer_phone }}`
-  - `CallerId`: your Exotel caller ID
-  - `Url`: your Exotel app flow URL (configured in Exotel dashboard with Sarvam AI STT/TTS)
-  - `CustomField`: `={{ JSON.stringify({ case_id: $json.case_id, loan_id: $json.loan_id, type: "pre_due" }) }}`
-- Name: `Place Pre-Due Call`
+- URL: `https://connect.ap-south-1.amazonaws.com/contact/outbound-voice`
+- Authentication: `Predefined Credential Type` → `Collections AWS`
+- Body (JSON):
+```json
+{
+  "InstanceId": "={{ $env.CONNECT_INSTANCE_ID }}",
+  "ContactFlowId": "={{ $env.CONNECT_CONTACT_FLOW_ID }}",
+  "SourcePhoneNumber": "={{ $env.CONNECT_SOURCE_PHONE }}",
+  "DestinationPhoneNumber": "={{ $json.customer_phone }}",
+  "Attributes": {
+    "loan_id": "={{ $json.loan_id }}",
+    "case_id": "={{ $json.case_id }}",
+    "call_type": "pre_due",
+    "customer_name": "={{ $json.customer_name }}",
+    "emi_amount": "={{ $json.emi_amount }}"
+  }
+}
+```
+- Name: `Place Pre-Due Call (Connect)`
+
+> Note: `$env.VARIABLE` reads from n8n's environment variables. Add CONNECT_* vars to docker-compose n8n environment section OR set them directly in n8n UI at Settings → Environment Variables.
 
 - [ ] **Step 6: Postgres — log call initiated**
 - Query:
@@ -523,20 +618,31 @@ WHERE c.case_status = 'BOUNCED'
 ```
 - Name: `Get Bounced Cases`
 
-- [ ] **Step 4: HTTP Request — Exotel bounce call**
+- [ ] **Step 4: HTTP Request — Amazon Connect bounce discovery call**
 
-> # SWAPPABLE: voice bot vendor (currently Exotel + Sarvam AI)
+> # SWAPPABLE: voice provider (currently Amazon Connect)
 
 - Method: `POST`
-- URL: `https://api.exotel.com/v1/Accounts/{{ $credentials.accountSid }}/Calls/connect`
-- Auth: `Voice Bot Exotel`
-- Body (Form Data):
-  - `To`: `={{ $json.customer_phone }}`
-  - `From`: your Exotel number
-  - `Url`: your Exotel app flow URL (bounce discovery script)
-  - `CustomField`: `={{ JSON.stringify({ case_id: $json.case_id, loan_id: $json.loan_id, type: "bounce_discovery" }) }}`
-  - `StatusCallback`: `https://your-ngrok-url/webhook/voice-outcome`
-- Name: `Place Bounce Discovery Call`
+- URL: `https://connect.ap-south-1.amazonaws.com/contact/outbound-voice`
+- Authentication: `Predefined Credential Type` → `Collections AWS`
+- Body (JSON):
+```json
+{
+  "InstanceId": "={{ $env.CONNECT_INSTANCE_ID }}",
+  "ContactFlowId": "={{ $env.CONNECT_CONTACT_FLOW_ID }}",
+  "SourcePhoneNumber": "={{ $env.CONNECT_SOURCE_PHONE }}",
+  "DestinationPhoneNumber": "={{ $json.customer_phone }}",
+  "Attributes": {
+    "loan_id": "={{ $json.loan_id }}",
+    "case_id": "={{ $json.case_id }}",
+    "call_type": "bounce_discovery",
+    "nach_return_code": "={{ $json.nach_return_code }}"
+  }
+}
+```
+- Name: `Place Bounce Discovery Call (Connect)`
+
+When the call ends, the Lambda (configured in Task 0) POSTs to `/webhook/voice-outcome` with the S3 recording path.
 
 - [ ] **Step 5: Webhook — call outcome receiver**
 
