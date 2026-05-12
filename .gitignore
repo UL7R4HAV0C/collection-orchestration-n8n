@@ -17,3 +17,6 @@ Thumbs.db
 
 # Node (defensive — for any helper scripts)
 node_modules/
+
+# Claude Code local config
+.claude/
