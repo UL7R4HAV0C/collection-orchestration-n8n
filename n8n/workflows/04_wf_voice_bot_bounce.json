@@ -212,11 +212,25 @@
       }
     },
     {
+      "id": "d4e5f6a7-0004-0004-0004-000000000015",
+      "name": "Get Case for Payment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1630, 560],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT loan_id, customer_phone, emi_amount FROM case_state WHERE loan_id = '{{ $json.loan_id }}' LIMIT 1"
+      },
+      "credentials": {
+        "postgres": {"id": "1", "name": "Collections Postgres"}
+      }
+    },
+    {
       "id": "d4e5f6a7-0004-0004-0004-000000000013",
       "name": "Create Alternate Payment Link",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1630, 560],
+      "position": [1860, 560],
       "parameters": {
         "method": "POST",
         "url": "https://api.razorpay.com/v1/payment_links",
@@ -224,7 +238,7 @@
         "nodeCredentialType": "httpBasicAuth",
         "sendBody": true,
         "contentType": "json",
-        "body": "={\n  \"amount\": {{ $('Get Bounced Cases').item.json.emi_amount * 100 }},\n  \"currency\": \"INR\",\n  \"description\": \"EMI payment (alternate method) - {{ $json.loan_id }}\",\n  \"expire_by\": {{ Math.floor(Date.now() / 1000) + 86400 }},\n  \"reminder_enable\": false,\n  \"notes\": { \"loan_id\": \"{{ $json.loan_id }}\" }\n}",
+        "body": "={\n  \"amount\": {{ $json.emi_amount * 100 }},\n  \"currency\": \"INR\",\n  \"description\": \"EMI payment (alternate method) - {{ $json.loan_id }}\",\n  \"expire_by\": {{ Math.floor(Date.now() / 1000) + 86400 }},\n  \"reminder_enable\": false,\n  \"notes\": { \"loan_id\": \"{{ $json.loan_id }}\" }\n}",
         "options": {}
       },
       "credentials": {
@@ -236,7 +250,7 @@
       "name": "Send Alternate Payment SMS",
       "type": "n8n-nodes-base.twilio",
       "typeVersion": 1,
-      "position": [1860, 560],
+      "position": [2090, 560],
       "parameters": {
         "operation": "send",
         "from": "REPLACE_WITH_TWILIO_NUMBER",
@@ -278,9 +292,12 @@
     },
     "Account Seized?": {
       "main": [
-        [{"node": "Create Alternate Payment Link", "type": "main", "index": 0}],
+        [{"node": "Get Case for Payment", "type": "main", "index": 0}],
         []
       ]
+    },
+    "Get Case for Payment": {
+      "main": [[{"node": "Create Alternate Payment Link", "type": "main", "index": 0}]]
     },
     "Create Alternate Payment Link": {
       "main": [[{"node": "Send Alternate Payment SMS", "type": "main", "index": 0}]]
