@@ -20,17 +20,24 @@ if [ -z "$N8N_API_KEY" ] || [ "$N8N_API_KEY" = "replace_after_n8n_first_login" ]
   exit 1
 fi
 
+if ! command -v jq &> /dev/null; then
+  echo "ERROR: jq is required but not installed. Run: sudo apt install jq"
+  exit 1
+fi
+
 echo "Importing workflows from n8n/workflows/ ..."
 
 for file in n8n/workflows/*.json; do
   [ -f "$file" ] || continue
   name=$(basename "$file" .json)
   echo -n "  → $name ... "
+  # Strip read-only fields that n8n 2.x API rejects (tags, staticData)
+  payload=$(jq 'del(.tags, .staticData)' "$file")
   http_code=$(curl -s -w "%{http_code}" -o /tmp/n8n_import_response.txt -X POST \
     "$N8N_URL/api/v1/workflows" \
     -H "X-N8N-API-KEY: $N8N_API_KEY" \
     -H "Content-Type: application/json" \
-    -d @"$file") || { echo "FAILED (curl error — is n8n running at $N8N_URL?)"; exit 1; }
+    -d "$payload") || { echo "FAILED (curl error — is n8n running at $N8N_URL?)"; exit 1; }
   if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
     echo "OK ($http_code)"
   else
