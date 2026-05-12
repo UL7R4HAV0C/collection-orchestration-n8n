@@ -25,11 +25,33 @@
       }
     },
     {
+      "id": "e5f6a7b8-0005-0005-0005-000000000011",
+      "name": "Has Image?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [710, 300],
+      "parameters": {
+        "conditions": {
+          "options": {"caseSensitive": false, "leftValue": "", "typeValidation": "strict"},
+          "conditions": [
+            {
+              "id": "has-image-check",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": true,
+              "operator": {"type": "boolean", "operation": "notEqual"}
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
       "id": "e5f6a7b8-0005-0005-0005-000000000003",
       "name": "Find Case by Phone",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [710, 300],
+      "position": [940, 300],
       "parameters": {
         "operation": "executeQuery",
         "query": "SELECT id as case_id, loan_id, customer_name FROM case_state WHERE customer_phone = '{{ $json.customer_phone }}' AND case_status = 'REASON_DISCOVERED' ORDER BY created_at DESC LIMIT 1"
@@ -43,7 +65,7 @@
       "name": "Download Screenshot",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [940, 300],
+      "position": [1170, 300],
       "parameters": {
         "method": "GET",
         "url": "={{ $('Extract Image URL').item.json.image_url }}",
@@ -66,7 +88,7 @@
       "name": "Upload to S3",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1170, 300],
+      "position": [1400, 300],
       "parameters": {
         "method": "PUT",
         "url": "=https://s3.ap-south-1.amazonaws.com/REPLACE_WITH_BUCKET_NAME/screenshots/{{ $('Find Case by Phone').item.json.loan_id }}-{{ Date.now() }}.jpg",
@@ -86,7 +108,7 @@
       "name": "Run Textract OCR",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1400, 300],
+      "position": [1630, 300],
       "parameters": {
         "method": "POST",
         "url": "https://textract.ap-south-1.amazonaws.com/",
@@ -113,7 +135,7 @@
       "name": "Parse OCR Result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1630, 300],
+      "position": [1860, 300],
       "parameters": {
         "jsCode": "const textractData = $input.first().json;\nconst blocks = textractData.Blocks || [];\n\nconst lines = blocks\n  .filter(b => b.BlockType === 'LINE')\n  .map(b => b.Text || '')\n  .join(' ');\n\nconst lineBlocks = blocks.filter(b => b.BlockType === 'LINE' && b.Confidence);\nconst avgConfidence = lineBlocks.length > 0\n  ? lineBlocks.reduce((sum, b) => sum + b.Confidence, 0) / lineBlocks.length\n  : 0;\n\nconst text = lines.toUpperCase();\nlet bank = 'UNKNOWN';\nif (text.includes('HDFC')) bank = 'HDFC';\nelse if (text.includes('ICICI')) bank = 'ICICI';\nelse if (text.includes('SBI')) bank = 'SBI';\nelse if (text.includes('AXIS')) bank = 'AXIS';\nelse if (text.includes('KOTAK')) bank = 'KOTAK';\n\nlet classification = 'Unknown error';\nif (text.includes('LEGAL HOLD') || text.includes('SEIZED') || text.includes('FROZEN') || text.includes('COURT ORDER')) {\n  classification = 'Account blocked — legal hold';\n} else if (text.includes('INSUFFICIENT')) {\n  classification = 'Insufficient funds';\n} else if (text.includes('INVALID') || text.includes('CLOSED')) {\n  classification = 'Invalid or closed account';\n}\n\nreturn [{\n  json: {\n    ocr_extracted_text: lines.substring(0, 1000),\n    ocr_bank_detected: bank,\n    ocr_classification: classification,\n    ocr_confidence: Math.round(avgConfidence) / 100,\n    loan_id: $('Find Case by Phone').item.json.loan_id,\n    case_id: $('Find Case by Phone').item.json.case_id,\n    customer_phone: $('Extract Image URL').item.json.customer_phone\n  }\n}];"
       }
@@ -123,7 +145,7 @@
       "name": "Confidence Check",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [1860, 300],
+      "position": [2090, 300],
       "parameters": {
         "conditions": {
           "options": {"caseSensitive": false, "leftValue": "", "typeValidation": "strict"},
@@ -145,7 +167,7 @@
       "name": "Write OCR Evidence",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [2090, 180],
+      "position": [2320, 180],
       "parameters": {
         "operation": "executeQuery",
         "query": "UPDATE case_state SET ocr_extracted_text = '{{ $json.ocr_extracted_text }}', ocr_bank_detected = '{{ $json.ocr_bank_detected }}', ocr_classification = '{{ $json.ocr_classification }}', ocr_confidence = {{ $json.ocr_confidence }}, case_status = 'OCR_CONFIRMED', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
@@ -159,7 +181,7 @@
       "name": "Ask for Clearer Image",
       "type": "n8n-nodes-base.twilio",
       "typeVersion": 1,
-      "position": [2090, 420],
+      "position": [2320, 420],
       "parameters": {
         "operation": "send",
         "from": "REPLACE_WITH_TWILIO_NUMBER",
@@ -176,7 +198,13 @@
       "main": [[{"node": "Extract Image URL", "type": "main", "index": 0}]]
     },
     "Extract Image URL": {
-      "main": [[{"node": "Find Case by Phone", "type": "main", "index": 0}]]
+      "main": [[{"node": "Has Image?", "type": "main", "index": 0}]]
+    },
+    "Has Image?": {
+      "main": [
+        [{"node": "Find Case by Phone", "type": "main", "index": 0}],
+        []
+      ]
     },
     "Find Case by Phone": {
       "main": [[{"node": "Download Screenshot", "type": "main", "index": 0}]]
