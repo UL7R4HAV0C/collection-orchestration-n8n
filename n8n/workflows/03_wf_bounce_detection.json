@@ -1,0 +1,148 @@
+{
+  "name": "wf_bounce_detection",
+  "nodes": [
+    {
+      "id": "c3d4e5f6-0003-0003-0003-000000000001",
+      "name": "NACH Bounce Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nach-bounce",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "c3d4e5f6-0003-0003-0003-000000000002",
+      "name": "Parse NACH Return",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nif (!data.loan_id || !data.return_code) {\n  throw new Error('Missing loan_id or return_code in webhook payload');\n}\nreturn [{\n  json: {\n    loan_id: data.loan_id,\n    nach_return_code: data.return_code,\n    bounce_date: data.bounce_date || new Date().toISOString(),\n    emi_amount: data.amount || 12400\n  }\n}];"
+      }
+    },
+    {
+      "id": "c3d4e5f6-0003-0003-0003-000000000003",
+      "name": "Mark Case BOUNCED",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [710, 300],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE case_state SET case_status = 'BOUNCED', current_phase = 2, nach_return_code = '{{ $json.nach_return_code }}', bounce_date = '{{ $json.bounce_date }}'::timestamptz, updated_at = now() WHERE loan_id = '{{ $json.loan_id }}' AND case_status = 'PRE_DUE' RETURNING id, loan_id, customer_name, customer_phone, emi_amount"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "c3d4e5f6-0003-0003-0003-000000000004",
+      "name": "Elevate Risk Priority",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [940, 180],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE case_state SET risk_priority = 'HIGH', delinquency_flag = true, updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "c3d4e5f6-0003-0003-0003-000000000005",
+      "name": "Create Payment Link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 420],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.razorpay.com/v1/payment_links",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpBasicAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={\n  \"amount\": {{ $json.emi_amount * 100 }},\n  \"currency\": \"INR\",\n  \"description\": \"EMI payment - {{ $json.loan_id }}\",\n  \"customer\": { \"contact\": \"{{ $json.customer_phone }}\" },\n  \"expire_by\": {{ Math.floor(Date.now() / 1000) + 86400 }},\n  \"reminder_enable\": false,\n  \"notes\": { \"loan_id\": \"{{ $json.loan_id }}\" }\n}",
+        "options": {}
+      },
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "3",
+          "name": "Collections Razorpay"
+        }
+      }
+    },
+    {
+      "id": "c3d4e5f6-0003-0003-0003-000000000006",
+      "name": "Send Bounce Alert SMS",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [1170, 420],
+      "parameters": {
+        "operation": "send",
+        "from": "REPLACE_WITH_TWILIO_NUMBER",
+        "to": "={{ $('Mark Case BOUNCED').item.json.customer_phone }}",
+        "message": "=Your EMI of ₹{{ $('Mark Case BOUNCED').item.json.emi_amount }} could not be processed today. Please pay immediately to avoid late fees: {{ $json.short_url }} — Collections Team"
+      },
+      "credentials": {
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
+      }
+    },
+    {
+      "id": "c3d4e5f6-0003-0003-0003-000000000007",
+      "name": "Save Payment Link",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1400, 420],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE case_state SET payment_link_url = '{{ $json.short_url }}', payment_link_expiry = now() + interval '24 hours', updated_at = now() WHERE loan_id = '{{ $('Parse NACH Return').item.json.loan_id }}'"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "NACH Bounce Webhook": {
+      "main": [[{"node": "Parse NACH Return", "type": "main", "index": 0}]]
+    },
+    "Parse NACH Return": {
+      "main": [[{"node": "Mark Case BOUNCED", "type": "main", "index": 0}]]
+    },
+    "Mark Case BOUNCED": {
+      "main": [
+        [
+          {"node": "Elevate Risk Priority", "type": "main", "index": 0},
+          {"node": "Create Payment Link", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Create Payment Link": {
+      "main": [[{"node": "Send Bounce Alert SMS", "type": "main", "index": 0}]]
+    },
+    "Send Bounce Alert SMS": {
+      "main": [[{"node": "Save Payment Link", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": []
+}
