@@ -26,7 +26,7 @@
       "position": [480, 300],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT l.loan_id, l.customer_name, l.customer_phone, l.emi_amount, l.emi_due_date, COALESCE(c.case_status, 'NEW') as case_status FROM loan_accounts l LEFT JOIN case_state c ON c.loan_id = l.loan_id AND c.case_status NOT IN ('COLLECTED','CLOSED') WHERE l.emi_due_date - CURRENT_DATE IN (10, 1) AND COALESCE(c.case_status, 'NEW') IN ('PRE_DUE','NEW')"
+        "query": "SELECT l.loan_id, l.customer_name, l.customer_phone, l.emi_amount, l.emi_due_date, COALESCE(c.case_status, 'NEW') as case_status FROM loan_accounts l LEFT JOIN case_state c ON c.loan_id = l.loan_id AND c.emi_due_date = l.emi_due_date AND c.case_status NOT IN ('COLLECTED','CLOSED') WHERE l.emi_due_date - CURRENT_DATE IN (10, 1) AND COALESCE(c.case_status, 'NEW') IN ('PRE_DUE','NEW')"
       },
       "credentials": {
         "postgres": {
