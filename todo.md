@@ -1,0 +1,217 @@
+# Collections Orchestration — Project Roadmap & TODO
+
+> This file is the single source of truth for what has been built, what needs doing, and where everything lives.
+
+---
+
+## Project in One Line
+
+An automated collections system for personal loans — when a customer's NACH (auto-debit) bounces, the system detects it, discovers why, recovers the payment, fixes the root cause, and verifies the fix. Built on n8n 2.20.6 + PostgreSQL 16, running locally on Docker.
+
+---
+
+## Where to Find Everything
+
+| Artifact | Path | Purpose |
+|---|---|---|
+| **Storyboard (source of truth)** | `prem-kumar-seized-account.html` | Interactive 13-step journey of the Prem Kumar demo scenario. Open in browser, navigate with arrow keys. |
+| **Business spec** | `PREREQUISITE.md` | Ground truth: 10 agents, 4 patterns, 5 phases, 13 steps, data touchpoints, design principles. Read before touching any workflow. |
+| **Design spec** | `docs/superpowers/specs/2026-05-12-collections-orchestration-n8n-design.md` | Architecture decisions: Docker setup, workflow structure, data model, external service wiring, stub dependency map. |
+| **Infrastructure plan** | `docs/superpowers/plans/2026-05-12-infrastructure-plan.md` | Step-by-step plan for Docker + Postgres + n8n setup (Plan 1 of 2). |
+| **Workflows plan** | `docs/superpowers/plans/2026-05-12-workflows-plan.md` | Step-by-step plan for all 11 n8n workflows (Plan 2 of 2). Node-level specs and test commands. |
+| **n8n workflows** | `n8n/workflows/` | JSON files for all 12 workflows. Import via `bash n8n/import.sh`. |
+| **Import script** | `n8n/import.sh` | Re-imports all workflows to a fresh n8n instance. Run from repo root. |
+| **DB schema** | `postgres/init/01_case_state.sql` | `case_state` table — central state store. |
+| **Stub tables** | `postgres/init/02_stub_tables.sql` | `loan_accounts` + `field_agents` (demo stubs — see replacements below). |
+| **Seed data** | `postgres/init/03_seed.sql` | Prem Kumar + Ramesh seeded for demo. |
+| **Docker setup** | `docker-compose.yml` | n8n 2.20.6 + Postgres 16 + pgAdmin 4.8.6. |
+| **Env template** | `.env.example` | Copy to `.env` and fill in. Never commit `.env`. |
+
+---
+
+## How the Documents Connect
+
+```
+prem-kumar-seized-account.html   ← The "why" (demo storyboard)
+         ↓
+PREREQUISITE.md                  ← The "what" (business spec, agents, steps)
+         ↓
+2026-05-12-...-design.md         ← The "how" (architecture, data model, services)
+         ↓
+2026-05-12-infrastructure-plan.md  ← The "build it" (Docker, Postgres, n8n base)
+2026-05-12-workflows-plan.md       ← The "build it" (all 11 workflows, node specs)
+         ↓
+n8n/workflows/*.json             ← The built artifacts
+```
+
+---
+
+## Current Status
+
+### ✅ Plan 1: Infrastructure — DONE
+
+| Component | Status | Notes |
+|---|---|---|
+| docker-compose.yml (n8n + Postgres + pgAdmin) | ✅ Done | n8n 2.20.6, Postgres 16, pgAdmin 8.6 |
+| `.env` setup | ✅ Done | See `.env.example` for required vars |
+| Postgres schema (`case_state`) | ✅ Done | 42 cols, 3 indexes, updated_at trigger |
+| Stub tables (`loan_accounts`, `field_agents`) | ✅ Done | Marked STUB, with dependency map |
+| Seed data (Prem Kumar + Ramesh) | ✅ Done | `LOAN-PK-2024-001`, emi=₹12,400 |
+| ngrok tunnel | ✅ Running | Update `.env` WEBHOOK_URL each restart |
+| n8n credentials configured | ✅ Done | Postgres, AWS, Twilio, Sarvam AI, Razorpay |
+
+### ✅ Plan 2: Workflows — DONE (imported to n8n, credentials need assignment)
+
+| Workflow | File | n8n ID | Status |
+|---|---|---|---|
+| Orchestrator | `00_orchestrator.json` | `C96gREOfTCpqLCgU` | ✅ Imported |
+| wf_pre_due_sms | `01_wf_pre_due_sms.json` | `dcSCZt3CWMUDtjM7` | ✅ Imported |
+| wf_pre_due_voice | `02_wf_pre_due_voice.json` | `EpsXK7ryZNAM1fW5` | ✅ Imported |
+| wf_bounce_detection | `03_wf_bounce_detection.json` | `Kj1juYdaVnUVbdZs` | ✅ Imported |
+| wf_voice_bot_bounce | `04_wf_voice_bot_bounce.json` | `zRRUH2iHZbjHT0vu` | ✅ Imported |
+| wf_ocr_screenshot | `05_wf_ocr_screenshot.json` | `60DImtj9LWO1OcdU` | ✅ Imported |
+| wf_field_recommend | `06_wf_field_recommend.json` | `tmWaX2dsOl8EpCUg` | ✅ Imported |
+| wf_field_collection | `07_wf_field_collection.json` | `TR9yruC9BOI2QIVF` | ✅ Imported |
+| wf_case_analysis | `08_wf_case_analysis.json` | `eTsbTJ8avBu5C05v` | ✅ Imported |
+| wf_tele_rehab | `09_wf_tele_rehab.json` | `SEn8XBdGgnBXeqOp` | ✅ Imported |
+| wf_next_cycle_monitor | `10_wf_next_cycle_monitor.json` | `vnTGXdSRRaqfC3a5` | ✅ Imported |
+
+---
+
+## 🔧 Before First Run — Manual Steps Required
+
+These must be done in the n8n UI before activating any workflow:
+
+### Credentials (Settings → Credentials)
+- Reassign `Collections Postgres` to all Postgres nodes (credential IDs are placeholder `"1"`)
+- Reassign `Collections Twilio` to all Twilio nodes (placeholder `"2"`)
+- Reassign `Collections Razorpay` to all Razorpay nodes (placeholder `"3"`)
+- Reassign `Voice Bot API (Sarvam AI)` to all Sarvam AI nodes (placeholder `"4"`)
+- Reassign `Collections AWS` to all AWS Textract/Bedrock/S3 nodes (placeholder `"5"`)
+
+### Placeholder values (open each workflow in n8n UI)
+| Placeholder | Replace with | Workflow(s) |
+|---|---|---|
+| `REPLACE_WITH_TWILIO_NUMBER` | Your Twilio Indian number (e.g. `+919XXXXXXXXX`) | All voice/SMS workflows |
+| `REPLACE_WITH_TWILIO_WHATSAPP_NUMBER` | Your Twilio WhatsApp number (e.g. `+14155238886`) | wf_field_collection, wf_next_cycle_monitor |
+| `REPLACE_WITH_SUPERVISOR_PHONE` | Supervisor's WhatsApp number | wf_field_recommend |
+| `REPLACE_WITH_TELE_CALLER_PHONE` | Anjali's phone number | wf_tele_rehab |
+| `REPLACE_WITH_BUCKET_NAME` | Your S3 bucket name | wf_ocr_screenshot (2 occurrences) |
+
+### AWS Bedrock
+- Enable model `anthropic.claude-3-5-sonnet-20241022-v2:0` in AWS Console → Bedrock → Model access → ap-south-1
+
+---
+
+## 🧪 End-to-End Test Sequence
+
+Reset Prem Kumar's case, then fire these curl commands in order:
+
+```bash
+# 0. Reset
+docker compose exec postgres psql -U n8n -d n8n -c \
+  "DELETE FROM case_state WHERE loan_id='LOAN-PK-2024-001';"
+
+# 1. Trigger bounce (Step 4)
+curl -X POST https://YOUR_NGROK_URL/webhook/nach-bounce \
+  -H "Content-Type: application/json" \
+  -d '{"loan_id":"LOAN-PK-2024-001","return_code":"RTRN-005","return_reason":"Technical failure","amount":12400}'
+
+# 2. Simulate voice outcome (Step 5)
+curl -X POST https://YOUR_NGROK_URL/webhook/voice-outcome \
+  -H "Content-Type: application/json" \
+  -d '{"loan_id":"LOAN-PK-2024-001","transcript":"My bank account has been seized","RecordingUrl":"mock","CustomField":"{\"loan_id\":\"LOAN-PK-2024-001\"}"}'
+
+# 3. Simulate WhatsApp screenshot (Step 6)
+# Requires real Twilio WhatsApp inbound or mock with MediaUrl0
+
+# 4. Trigger field recommend manually in n8n UI with {"loan_id":"LOAN-PK-2024-001"}
+# Then open supervisor approval URL from SMS → click approve
+
+# 5. Simulate field collected (Step 8)
+curl -X POST "https://YOUR_NGROK_URL/webhook-waiting/field-collected-LOAN-PK-2024-001" \
+  -H "Content-Type: application/json" -d '{"collected":true}'
+
+# 6. Simulate e-mandate done (Step 10)
+curl -X POST "https://YOUR_NGROK_URL/webhook-waiting/emandate-LOAN-PK-2024-001" \
+  -H "Content-Type: application/json" \
+  -d '{"new_bank":"ICICI","account_last4":"4721","mandate_type":"E-mandate (net banking)","tele_caller_name":"Anjali"}'
+
+# 7. Simulate NACH success (Step 13)
+curl -X POST https://YOUR_NGROK_URL/webhook/nach-success \
+  -H "Content-Type: application/json" \
+  -d '{"loan_id":"LOAN-PK-2024-001","status":"SUCCESS","amount":12400,"account_last4":"4721"}'
+
+# Final check
+docker compose exec postgres psql -U n8n -d n8n -c \
+  "SELECT loan_id, case_status, risk_priority, delinquency_flag, ai_resolution_path, new_nach_bank, case_closed_at FROM case_state WHERE loan_id='LOAN-PK-2024-001';"
+# Expected: case_status=CLOSED, risk_priority=NORMAL, delinquency_flag=false
+```
+
+---
+
+## 🔴 Known Limitations (Demo Build)
+
+These are intentional demo compromises — marked in code with `# STUB` or `# SWAPPABLE`. Fix before production.
+
+| Issue | Where | Production Fix |
+|---|---|---|
+| SQL injection via template interpolation | All Postgres nodes | Parameterized queries (`$1`, `$2`) in n8n Postgres node |
+| `loan_accounts` is a stub table | `02_stub_tables.sql` | Replace with CRM / loan DB API calls |
+| `field_agents` is a stub table | `02_stub_tables.sql` | Replace with field agent mobile app backend API |
+| Distance calculation is hardcoded 2.3km | `wf_field_recommend` | Google Maps / AWS Location Distance Matrix API |
+| Voice bot vendor is Twilio + Sarvam AI | `wf_pre_due_voice`, `wf_voice_bot_bounce` | SWAPPABLE — any telephony + STT provider |
+| `wf_next_cycle_monitor` processes only first loan when multiple in NEXT_CYCLE | `wf_next_cycle_monitor` | Add SplitInBatches node after Postgres query |
+| ngrok URL changes on every restart | `.env` WEBHOOK_URL | Deploy n8n on EC2/ECS with real domain |
+| Only one bounce reason branch (account seizure) | All workflows | Add reason-code branching for other RTRN codes |
+| No retry logic on failed API calls | All workflows | Add n8n error handling nodes + exponential backoff |
+
+---
+
+## 🚀 Future Plans (Phase 2+)
+
+### Phase 2: Production Hardening
+- [ ] Replace stub tables with real CRM + field app APIs
+- [ ] Add parameterized SQL queries (no template interpolation)
+- [ ] Add error handling / retry nodes to all workflows
+- [ ] Deploy n8n on AWS EC2 or ECS (remove ngrok)
+- [ ] Add Distance Matrix API for real geo-matching
+- [ ] Enable multi-loan-per-cycle support in `wf_next_cycle_monitor`
+
+### Phase 3: Multi-Reason-Code Support
+- [ ] Handle `RTRN-001` (insufficient funds) — different flow, no field visit
+- [ ] Handle `RTRN-003` (account closed) — redirect to alternate account immediately
+- [ ] Handle `RTRN-007` (mandate cancelled) — re-register NACH without field visit
+- [ ] Add reason-code branching in Orchestrator Switch node
+
+### Phase 4: Compliance & Scale
+- [ ] DND (Do Not Disturb) registry check before calls/SMS
+- [ ] RBI fair-practice compliance: cooling-off periods, max contact frequency
+- [ ] Multi-lender / multi-tenant support
+- [ ] Audit trail: log all outbound communications per customer
+- [ ] WhatsApp Business API (production) — replace Twilio WhatsApp sandbox
+
+### Phase 5: Intelligence Upgrades
+- [ ] Use Sarvam AI TTS (`bulbul:v2`) in Twilio `<Say>` via dynamic TwiML
+- [ ] Replace keyword-based reason extraction with Bedrock Claude analysis of transcript
+- [ ] Add predictive bounce detection (pre-bounce risk scoring before EMI date)
+- [ ] Fine-tune Bedrock prompts with real case outcomes
+
+---
+
+## Stack Reference
+
+| Service | Provider | Credential in n8n | Swappable? |
+|---|---|---|---|
+| Workflow engine | n8n 2.20.6 | — | — |
+| Database | PostgreSQL 16 (Docker) | Collections Postgres | No |
+| SMS | Twilio | Collections Twilio | No (vendor can change) |
+| WhatsApp | Twilio WhatsApp | Collections Twilio | No |
+| Voice calls | Twilio Programmable Voice | Collections Twilio | **YES** |
+| Speech-to-text | Sarvam AI Saaras v3 | Voice Bot API (Sarvam AI) | **YES** |
+| OCR | AWS Textract | Collections AWS | No |
+| AI case analysis | AWS Bedrock (Claude 3.5 Sonnet) | Collections AWS | No |
+| Screenshot storage | AWS S3 | Collections AWS | No |
+| Payment links | Razorpay | Collections Razorpay | No |
+| Supervisor approval | n8n Wait node + Form | Built-in | Could become Slack |
+| Local tunnel | ngrok | — | Replace with real domain |
