@@ -254,7 +254,7 @@
       "parameters": {
         "operation": "send",
         "from": "REPLACE_WITH_TWILIO_NUMBER",
-        "to": "={{ $('Voice Outcome Webhook').item.json.To }}",
+        "to": "={{ $json.customer_phone }}",
         "message": "=We're sorry to hear about your account issue. Please use this link to pay your EMI from another method: {{ $json.short_url }} (valid 24hrs) — Collections Team"
       },
       "credentials": {
