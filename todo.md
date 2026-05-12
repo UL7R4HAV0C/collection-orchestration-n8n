@@ -81,21 +81,26 @@ This auto-wires all 11 workflows to the credentials above.
 
 After adding Twilio + Razorpay credentials, run the script once more to wire them to the remaining nodes.
 
-### Step 5 — Create S3 bucket + fill placeholders
+### Step 5 — Run the AWS setup script (boto3)
 
-Create an S3 bucket in ap-south-1 for OCR screenshots. Then open these workflows in n8n UI and replace:
+Creates the S3 bucket for OCR screenshots, blocks public access, sets lifecycle policy, and checks Bedrock model access.
+
+```
+PowerShell: python scripts/setup_aws.py
+```
+
+The script prints the bucket name at the end. Then open `wf_ocr_screenshot` in n8n UI and replace `REPLACE_WITH_BUCKET_NAME` in 2 nodes (Upload to S3 + Run Textract OCR).
+
+> **Note:** If Bedrock model access isn't enabled, the script will tell you. That one step still needs AWS Console → Bedrock → Model access → ap-south-1 → enable `anthropic.claude-3-5-sonnet-20241022-v2:0`.
+
+### Step 6 — Fill remaining phone number placeholders in n8n UI
 
 | Placeholder | Replace with | Workflow |
 |---|---|---|
-| `REPLACE_WITH_BUCKET_NAME` | Your S3 bucket name | `wf_ocr_screenshot` (2 places) |
 | `REPLACE_WITH_TWILIO_NUMBER` | Your Twilio India number | All voice/SMS workflows |
 | `REPLACE_WITH_TWILIO_WHATSAPP_NUMBER` | Your Twilio WhatsApp number | `wf_field_collection`, `wf_next_cycle_monitor` |
-| `REPLACE_WITH_SUPERVISOR_PHONE` | Supervisor's phone | `wf_field_recommend` |
-| `REPLACE_WITH_TELE_CALLER_PHONE` | Anjali's phone | `wf_tele_rehab` |
-
-### Step 6 — Enable Bedrock model access
-
-AWS Console → Bedrock → Model access → ap-south-1 → enable `anthropic.claude-3-5-sonnet-20241022-v2:0`
+| `REPLACE_WITH_SUPERVISOR_PHONE` | Supervisor's phone number | `wf_field_recommend` |
+| `REPLACE_WITH_TELE_CALLER_PHONE` | Tele-caller's phone number | `wf_tele_rehab` |
 
 ### Step 7 — First live test
 
