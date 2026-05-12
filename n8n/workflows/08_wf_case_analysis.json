@@ -66,7 +66,7 @@
       "typeVersion": 2,
       "position": [1170, 300],
       "parameters": {
-        "jsCode": "const response = $input.first().json;\nconst content = response.content?.[0]?.text || '{}';\n\nlet parsed;\ntry {\n  parsed = JSON.parse(content);\n} catch (e) {\n  parsed = {\n    resolution_path: 'MANUAL_REVIEW',\n    case_summary: 'AI analysis failed to parse — manual review required.',\n    tele_brief: 'Please review this case manually.',\n    priority: 'HIGH'\n  };\n}\n\nreturn [{\n  json: {\n    loan_id: $('Get Full Case Thread').item.json.loan_id,\n    ai_resolution_path: parsed.resolution_path || 'MANUAL_REVIEW',\n    ai_case_summary: parsed.case_summary || 'No summary available.',\n    tele_brief: parsed.tele_brief || 'Review case manually.',\n    priority: parsed.priority || 'HIGH'\n  }\n}];"
+        "jsCode": "const response = $input.first().json;\nconst content = response.content?.[0]?.text || '{}';\n\nlet parsed;\ntry {\n  parsed = JSON.parse(content);\n} catch (e) {\n  parsed = {\n    resolution_path: 'MANUAL_REVIEW',\n    case_summary: 'AI analysis failed to parse — manual review required.',\n    tele_brief: 'Please review this case manually.',\n    priority: 'HIGH'\n  };\n}\n\nreturn [{\n  json: {\n    loan_id: $('Get Full Case Thread').first().json.loan_id,\n    ai_resolution_path: parsed.resolution_path || 'MANUAL_REVIEW',\n    ai_case_summary: parsed.case_summary || 'No summary available.',\n    tele_brief: parsed.tele_brief || 'Review case manually.',\n    priority: parsed.priority || 'HIGH'\n  }\n}];"
       }
     },
     {
