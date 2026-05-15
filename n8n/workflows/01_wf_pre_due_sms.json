@@ -53,7 +53,7 @@
       "position": [940, 300],
       "parameters": {
         "operation": "send",
-        "from": "REPLACE_WITH_TWILIO_NUMBER",
+        "from": "+15550000000",
         "to": "={{ $json.to }}",
         "message": "={{ $json.body }}"
       },

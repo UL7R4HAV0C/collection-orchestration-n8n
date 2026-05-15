@@ -6,7 +6,10 @@
       "name": "Called by Orchestrator",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
-      "position": [250, 300],
+      "position": [
+        250,
+        300
+      ],
       "parameters": {}
     },
     {
@@ -14,13 +17,19 @@
       "name": "Get Case and Agent",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [480, 300],
+      "position": [
+        480,
+        300
+      ],
       "parameters": {
         "operation": "executeQuery",
         "query": "SELECT c.id as case_id, c.loan_id, c.customer_name, c.customer_phone, c.emi_amount, c.reason_code, c.ocr_classification, c.ocr_confidence, c.voice_call_summary, fa.agent_id, fa.name as agent_name, 2.3 as distance_km, (CURRENT_TIMESTAMP + interval '24 hours')::timestamptz as slot_time FROM case_state c CROSS JOIN field_agents fa WHERE c.loan_id = '{{ $json.loan_id }}' AND fa.available = true LIMIT 1"
       },
       "credentials": {
-        "postgres": {"id": "1", "name": "Collections Postgres"}
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
       }
     },
     {
@@ -28,9 +37,12 @@
       "name": "Build Recommendation Card",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [710, 300],
+      "position": [
+        710,
+        300
+      ],
       "parameters": {
-        "jsCode": "const data = $input.first().json;\nconst token = Math.random().toString(36).substring(2) + Date.now().toString(36);\n\nconst card = {\n  case_id: data.case_id,\n  loan_id: data.loan_id,\n  customer_name: data.customer_name,\n  emi_amount: data.emi_amount,\n  reason: data.reason_code,\n  ocr_evidence: data.ocr_classification,\n  ocr_confidence: Math.round((data.ocr_confidence || 0) * 100) + '%',\n  voice_summary: data.voice_call_summary,\n  recommended_agent: data.agent_name,\n  distance_km: data.distance_km,\n  slot_time: data.slot_time,\n  collection_method: 'Cash',\n  collection_amount: data.emi_amount\n};\n\nreturn [{\n  json: {\n    ...data,\n    resume_token: token,\n    card_summary: JSON.stringify(card)\n  }\n}];"
+        "jsCode": "const raw = $input.first().json;\nconst data = raw.body || raw;\nconst token = Math.random().toString(36).substring(2) + Date.now().toString(36);\n\nconst card = {\n  case_id: data.case_id,\n  loan_id: data.loan_id,\n  customer_name: data.customer_name,\n  emi_amount: data.emi_amount,\n  reason: data.reason_code,\n  ocr_evidence: data.ocr_classification,\n  ocr_confidence: Math.round((data.ocr_confidence || 0) * 100) + '%',\n  voice_summary: data.voice_call_summary,\n  recommended_agent: data.agent_name,\n  distance_km: data.distance_km,\n  slot_time: data.slot_time,\n  collection_method: 'Cash',\n  collection_amount: data.emi_amount\n};\n\nreturn [{\n  json: {\n    ...data,\n    resume_token: token,\n    card_summary: JSON.stringify(card)\n  }\n}];"
       }
     },
     {
@@ -38,13 +50,19 @@
       "name": "Save Resume Token",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [940, 300],
+      "position": [
+        940,
+        300
+      ],
       "parameters": {
         "operation": "executeQuery",
         "query": "UPDATE case_state SET field_agent_name = '{{ $json.agent_name }}', field_agent_distance_km = {{ $json.distance_km }}, field_slot_time = '{{ $json.slot_time }}'::timestamptz, supervisor_resume_token = '{{ $json.resume_token }}', field_status = 'PENDING', case_status = 'FIELD_PENDING', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
       },
       "credentials": {
-        "postgres": {"id": "1", "name": "Collections Postgres"}
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
       }
     },
     {
@@ -52,84 +70,159 @@
       "name": "Notify Supervisor",
       "type": "n8n-nodes-base.twilio",
       "typeVersion": 1,
-      "position": [1170, 300],
+      "position": [
+        1170,
+        300
+      ],
       "parameters": {
         "operation": "send",
-        "from": "REPLACE_WITH_TWILIO_NUMBER",
-        "to": "REPLACE_WITH_SUPERVISOR_PHONE",
-        "message": "=[APPROVAL REQUIRED] Case {{ $json.loan_id }} — {{ $json.customer_name }}. Account seized, OCR confirmed {{ $json.ocr_confidence }}. Agent: {{ $json.agent_name }} ({{ $json.distance_km }}km). Amount: ₹{{ $json.emi_amount }} cash. To approve reply or click: {{ $env.WEBHOOK_URL }}/webhook-waiting/supervisor-{{ $json.resume_token }}"
+        "from": "+15550000000",
+        "to": "{{ $vars.SUPERVISOR_PHONE }}",
+        "message": "=[APPROVAL REQUIRED] Case {{ $json.loan_id }} \u2014 {{ $json.customer_name }}. Agent: {{ $json.agent_name }} ({{ $json.distance_km }}km). Amount: \u20b9{{ $json.emi_amount }} cash. Approve here: {{ $vars.WEBHOOK_URL }}/webhook/supervisor-approve?loan_id={{ $json.loan_id }}&supervisor=Vikram"
       },
       "credentials": {
-        "twilioApi": {"id": "2", "name": "Collections Twilio"}
-      }
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
+      },
+      "onError": "continueRegularOutput"
     },
     {
-      "id": "f6a7b8c9-0006-0006-0006-000000000006",
-      "name": "Await Supervisor Approval",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [1400, 300],
+      "id": "f6a7b8c9-0006-0006-0006-000000000010",
+      "name": "Supervisor Approve Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        250,
+        500
+      ],
       "parameters": {
-        "resume": "webhook",
-        "webhookSuffix": "=supervisor-{{ $json.resume_token }}",
+        "httpMethod": "GET",
+        "path": "supervisor-approve",
+        "responseMode": "lastNode",
         "options": {}
       }
     },
     {
-      "id": "f6a7b8c9-0006-0006-0006-000000000007",
+      "id": "f6a7b8c9-0006-0006-0006-000000000011",
       "name": "Mark Field Dispatched",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [1630, 300],
+      "position": [
+        480,
+        500
+      ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET supervisor_approved_by = 'Supervisor', supervisor_approved_at = now(), field_status = 'DISPATCHED', case_status = 'FIELD_DISPATCHED', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
+        "query": "UPDATE case_state SET supervisor_approved_by = '{{ .query.supervisor || 'Supervisor' }}', supervisor_approved_at = now(), field_status = 'DISPATCHED', case_status = 'FIELD_DISPATCHED', updated_at = now() WHERE loan_id = '{{ .query.loan_id }}' RETURNING loan_id"
       },
       "credentials": {
-        "postgres": {"id": "1", "name": "Collections Postgres"}
+        "postgres": {
+          "id": "HuJHUSK5cdfNHU87",
+          "name": "Collections Postgres"
+        }
       }
     },
     {
-      "id": "f6a7b8c9-0006-0006-0006-000000000008",
+      "id": "f6a7b8c9-0006-0006-0006-000000000012",
       "name": "Trigger Field Collection",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1860, 300],
+      "position": [
+        710,
+        500
+      ],
       "parameters": {
         "source": "database",
-        "workflowId": {"__rl": true, "value": "wf_field_collection", "mode": "name"},
-        "options": {"waitForSubWorkflow": false},
+        "workflowId": {
+          "__rl": true,
+          "value": "LMjq9ZuPSB45Hu0m",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
         "workflowInputs": {
           "mappingMode": "defineBelow",
-          "value": {"loan_id": "={{ $json.loan_id }}"}
+          "value": {
+            "loan_id": "={{ .loan_id }}"
+          }
         }
       }
     }
   ],
   "connections": {
     "Called by Orchestrator": {
-      "main": [[{"node": "Get Case and Agent", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Get Case and Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Get Case and Agent": {
-      "main": [[{"node": "Build Recommendation Card", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Build Recommendation Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Build Recommendation Card": {
-      "main": [[{"node": "Save Resume Token", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Save Resume Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Save Resume Token": {
-      "main": [[{"node": "Notify Supervisor", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Notify Supervisor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
-    "Notify Supervisor": {
-      "main": [[{"node": "Await Supervisor Approval", "type": "main", "index": 0}]]
-    },
-    "Await Supervisor Approval": {
-      "main": [[{"node": "Mark Field Dispatched", "type": "main", "index": 0}]]
+    "Supervisor Approve Webhook": {
+      "main": [
+        [
+          {
+            "node": "Mark Field Dispatched",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Mark Field Dispatched": {
-      "main": [[{"node": "Trigger Field Collection", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Trigger Field Collection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "settings": {"executionOrder": "v1"},
+  "settings": {
+    "executionOrder": "v1"
+  },
   "staticData": null,
   "tags": []
 }

@@ -51,10 +51,10 @@
         "bodyParameters": {
           "parameters": [
             { "name": "To", "value": "={{ $json.customer_phone }}" },
-            { "name": "From", "value": "REPLACE_WITH_TWILIO_NUMBER" },
-            { "name": "Url", "value": "={{ $env.WEBHOOK_URL }}/webhook/twiml/pre-due" },
+            { "name": "From", "value": "+15550000000" },
+            { "name": "Url", "value": "={{ {{ $vars.WEBHOOK_URL }} }}/webhook/twiml/pre-due" },
             { "name": "Record", "value": "true" },
-            { "name": "RecordingStatusCallback", "value": "={{ $env.WEBHOOK_URL }}/webhook/voice-outcome" },
+            { "name": "RecordingStatusCallback", "value": "={{ {{ $vars.WEBHOOK_URL }} }}/webhook/voice-outcome" },
             { "name": "RecordingStatusCallbackMethod", "value": "POST" }
           ]
         },

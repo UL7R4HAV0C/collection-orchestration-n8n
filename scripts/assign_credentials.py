@@ -19,7 +19,7 @@ import sys
 import urllib.request
 import urllib.error
 
-N8N_URL = "http://localhost:5678"
+N8N_URL = "http://localhost:5679"
 
 
 # ── Config ────────────────────────────────────────────────────────────────────

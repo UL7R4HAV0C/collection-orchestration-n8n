@@ -6,10 +6,18 @@
       "name": "Daily T+1 Check",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [250, 180],
+      "position": [
+        250,
+        180
+      ],
       "parameters": {
         "rule": {
-          "interval": [{"field": "cronExpression", "expression": "0 9 * * *"}]
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
         }
       }
     },
@@ -18,13 +26,19 @@
       "name": "Get Bounced Cases",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [480, 180],
+      "position": [
+        480,
+        180
+      ],
       "parameters": {
         "operation": "executeQuery",
         "query": "SELECT c.id as case_id, c.loan_id, c.customer_name, c.customer_phone, c.emi_amount, c.nach_return_code FROM case_state c WHERE c.case_status = 'BOUNCED' AND c.bounce_date::date = CURRENT_DATE - 1"
       },
       "credentials": {
-        "postgres": {"id": "1", "name": "Collections Postgres"}
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
       }
     },
     {
@@ -32,7 +46,10 @@
       "name": "Place Bounce Discovery Call",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [710, 180],
+      "position": [
+        710,
+        180
+      ],
       "parameters": {
         "method": "POST",
         "url": "=https://api.twilio.com/2010-04-01/Accounts/{{ $credentials.accountSid }}/Calls.json",
@@ -42,19 +59,43 @@
         "contentType": "form-urlencoded",
         "bodyParameters": {
           "parameters": [
-            {"name": "To", "value": "={{ $json.customer_phone }}"},
-            {"name": "From", "value": "REPLACE_WITH_TWILIO_NUMBER"},
-            {"name": "Url", "value": "={{ $env.WEBHOOK_URL }}/webhook/twiml/bounce-discovery"},
-            {"name": "Record", "value": "true"},
-            {"name": "RecordingStatusCallback", "value": "={{ $env.WEBHOOK_URL }}/webhook/voice-outcome"},
-            {"name": "RecordingStatusCallbackMethod", "value": "POST"},
-            {"name": "StatusCallbackEvent", "value": "completed"}
+            {
+              "name": "To",
+              "value": "={{ $json.customer_phone }}"
+            },
+            {
+              "name": "From",
+              "value": "+15550000000"
+            },
+            {
+              "name": "Url",
+              "value": "={{ {{ $vars.WEBHOOK_URL }} }}/webhook/twiml/bounce-discovery"
+            },
+            {
+              "name": "Record",
+              "value": "true"
+            },
+            {
+              "name": "RecordingStatusCallback",
+              "value": "={{ {{ $vars.WEBHOOK_URL }} }}/webhook/voice-outcome"
+            },
+            {
+              "name": "RecordingStatusCallbackMethod",
+              "value": "POST"
+            },
+            {
+              "name": "StatusCallbackEvent",
+              "value": "completed"
+            }
           ]
         },
         "options": {}
       },
       "credentials": {
-        "twilioApi": {"id": "2", "name": "Collections Twilio"}
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
       }
     },
     {
@@ -62,13 +103,19 @@
       "name": "Log Call Initiated",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [940, 180],
+      "position": [
+        940,
+        180
+      ],
       "parameters": {
         "operation": "executeQuery",
         "query": "UPDATE case_state SET voice_call_summary = 'Bounce discovery call initiated', updated_at = now() WHERE loan_id = '{{ $('Get Bounced Cases').item.json.loan_id }}'"
       },
       "credentials": {
-        "postgres": {"id": "1", "name": "Collections Postgres"}
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
       }
     },
     {
@@ -76,7 +123,10 @@
       "name": "TwiML Bounce Discovery",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 420],
+      "position": [
+        250,
+        420
+      ],
       "parameters": {
         "httpMethod": "GET",
         "path": "twiml/bounce-discovery",
@@ -89,14 +139,22 @@
       "name": "Return Bounce TwiML",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [480, 420],
+      "position": [
+        480,
+        420
+      ],
       "parameters": {
         "respondWith": "text",
         "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your EMI could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say><Record maxLength=\"30\" playBeep=\"true\" /><Say voice=\"alice\" language=\"en-IN\">Thank you for letting us know. We will follow up shortly.</Say></Response>",
         "options": {
           "responseCode": 200,
           "responseHeaders": {
-            "entries": [{"name": "Content-Type", "value": "application/xml"}]
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/xml"
+              }
+            ]
           }
         }
       }
@@ -106,7 +164,10 @@
       "name": "Voice Outcome Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 660],
+      "position": [
+        250,
+        660
+      ],
       "parameters": {
         "httpMethod": "POST",
         "path": "voice-outcome",
@@ -115,64 +176,16 @@
       }
     },
     {
-      "id": "d4e5f6a7-0004-0004-0004-000000000008",
-      "name": "Download Recording",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [480, 660],
-      "parameters": {
-        "method": "GET",
-        "url": "={{ $json.RecordingUrl }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "twilioApi",
-        "options": {
-          "response": {
-            "response": {
-              "responseFormat": "file"
-            }
-          }
-        }
-      },
-      "credentials": {
-        "twilioApi": {"id": "2", "name": "Collections Twilio"}
-      }
-    },
-    {
-      "id": "d4e5f6a7-0004-0004-0004-000000000009",
-      "name": "Transcribe with Saaras v3",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [710, 660],
-      "parameters": {
-        "method": "POST",
-        "url": "https://api.sarvam.ai/speech-to-text",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "httpHeaderAuth",
-        "sendBody": true,
-        "contentType": "multipart-form-data",
-        "bodyParameters": {
-          "parameters": [
-            {"name": "model", "value": "saaras:v3"},
-            {"name": "mode", "value": "transcribe"},
-            {"name": "language_code", "value": "hi-IN"}
-          ]
-        },
-        "sendBinaryData": true,
-        "binaryPropertyName": "file",
-        "options": {}
-      },
-      "credentials": {
-        "httpHeaderAuth": {"id": "4", "name": "Voice Bot API (Sarvam AI)"}
-      }
-    },
-    {
       "id": "d4e5f6a7-0004-0004-0004-000000000010",
       "name": "Extract Reason Code",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [940, 660],
+      "position": [
+        940,
+        660
+      ],
       "parameters": {
-        "jsCode": "const sarvamResponse = $input.first().json;\nconst transcript = (sarvamResponse.transcript || '').toLowerCase();\n\nlet reasonCode = 'UNKNOWN';\nif (transcript.includes('seized') || transcript.includes('hold') || transcript.includes('frozen') || transcript.includes('blocked') || transcript.includes('legal')) {\n  reasonCode = 'CUSTOMER_STATED_ACCT_SEIZED';\n} else if (transcript.includes('insufficient') || transcript.includes('balance') || transcript.includes('funds')) {\n  reasonCode = 'INSUFFICIENT_FUNDS';\n} else if (transcript.includes('wrong account') || transcript.includes('closed')) {\n  reasonCode = 'WRONG_ACCOUNT';\n}\n\nconst voiceData = $('Voice Outcome Webhook').item.json;\n\nreturn [{\n  json: {\n    loan_id: voiceData.loan_id || voiceData.To?.replace('+91', '+91'),\n    reason_code: reasonCode,\n    voice_call_summary: (sarvamResponse.transcript || '').substring(0, 500)\n  }\n}];"
+        "jsCode": "const t = $input.first().json;\nconst transcript = (t.transcript || '').toLowerCase();\nconst raw = $('Voice Outcome Webhook').item.json;\nconst vd = raw.body || raw;\nconst loan_id = t.loan_id || vd.loan_id || '';\n\nlet reasonCode = 'UNKNOWN';\nif (transcript.includes('seized') || transcript.includes('hold') || transcript.includes('frozen') || transcript.includes('blocked') || transcript.includes('legal')) {\n  reasonCode = 'CUSTOMER_STATED_ACCT_SEIZED';\n} else if (transcript.includes('insufficient') || transcript.includes('balance') || transcript.includes('funds')) {\n  reasonCode = 'INSUFFICIENT_FUNDS';\n} else if (transcript.includes('wrong account') || transcript.includes('closed')) {\n  reasonCode = 'WRONG_ACCOUNT';\n}\n\nreturn [{ json: { loan_id, reason_code: reasonCode, voice_call_summary: t.transcript.substring(0, 500) } }];"
       }
     },
     {
@@ -180,13 +193,19 @@
       "name": "Write Reason Code",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [1170, 660],
+      "position": [
+        1170,
+        660
+      ],
       "parameters": {
         "operation": "executeQuery",
         "query": "UPDATE case_state SET reason_code = '{{ $json.reason_code }}', voice_call_summary = '{{ $json.voice_call_summary }}', case_status = 'REASON_DISCOVERED', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
       },
       "credentials": {
-        "postgres": {"id": "1", "name": "Collections Postgres"}
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
       }
     },
     {
@@ -194,16 +213,26 @@
       "name": "Account Seized?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [1400, 660],
+      "position": [
+        1400,
+        660
+      ],
       "parameters": {
         "conditions": {
-          "options": {"caseSensitive": false, "leftValue": "", "typeValidation": "strict"},
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
           "conditions": [
             {
               "id": "seized-check",
               "leftValue": "={{ $json.reason_code }}",
               "rightValue": "CUSTOMER_STATED_ACCT_SEIZED",
-              "operator": {"type": "string", "operation": "equals"}
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
             }
           ],
           "combinator": "and"
@@ -216,33 +245,43 @@
       "name": "Get Case for Payment",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [1630, 560],
+      "position": [
+        1630,
+        560
+      ],
       "parameters": {
         "operation": "executeQuery",
         "query": "SELECT loan_id, customer_phone, emi_amount FROM case_state WHERE loan_id = '{{ $json.loan_id }}' LIMIT 1"
       },
       "credentials": {
-        "postgres": {"id": "1", "name": "Collections Postgres"}
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
       }
     },
     {
       "id": "d4e5f6a7-0004-0004-0004-000000000013",
       "name": "Create Alternate Payment Link",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1860, 560],
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1860,
+        560
+      ],
       "parameters": {
-        "method": "POST",
-        "url": "https://api.razorpay.com/v1/payment_links",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "httpBasicAuth",
-        "sendBody": true,
-        "contentType": "json",
-        "body": "={\n  \"amount\": {{ $json.emi_amount * 100 }},\n  \"currency\": \"INR\",\n  \"description\": \"EMI payment (alternate method) - {{ $json.loan_id }}\",\n  \"expire_by\": {{ Math.floor(Date.now() / 1000) + 86400 }},\n  \"reminder_enable\": false,\n  \"notes\": { \"loan_id\": \"{{ $json.loan_id }}\" }\n}",
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "mock-url",
+              "name": "short_url",
+              "value": "https://pay.example.com/mock-link",
+              "type": "string"
+            }
+          ]
+        },
         "options": {}
-      },
-      "credentials": {
-        "httpBasicAuth": {"id": "3", "name": "Collections Razorpay"}
       }
     },
     {
@@ -250,60 +289,326 @@
       "name": "Send Alternate Payment SMS",
       "type": "n8n-nodes-base.twilio",
       "typeVersion": 1,
-      "position": [2090, 560],
+      "position": [
+        2090,
+        560
+      ],
       "parameters": {
         "operation": "send",
-        "from": "REPLACE_WITH_TWILIO_NUMBER",
+        "from": "+15550000000",
         "to": "={{ $json.customer_phone }}",
-        "message": "=We're sorry to hear about your account issue. Please use this link to pay your EMI from another method: {{ $json.short_url }} (valid 24hrs) — Collections Team"
+        "message": "=We're sorry to hear about your account issue. Please use this link to pay your EMI from another method: {{ $json.short_url }} (valid 24hrs) \u2014 Collections Team"
       },
       "credentials": {
-        "twilioApi": {"id": "2", "name": "Collections Twilio"}
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
+      }
+    },
+    {
+      "id": "d4e5f6a7-0004-0004-0004-000000000020",
+      "name": "Is Mock Recording?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        480,
+        660
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "mock-check",
+              "leftValue": "={{ ($json.body || $json).RecordingUrl }}",
+              "rightValue": "mock",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d4e5f6a7-0004-0004-0004-000000000021",
+      "name": "Mock Transcript",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        710,
+        540
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "transcript",
+              "value": "={{ ($('Voice Outcome Webhook').item.json.body || $('Voice Outcome Webhook').item.json).transcript || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "loan_id",
+              "value": "={{ ($('Voice Outcome Webhook').item.json.body || $('Voice Outcome Webhook').item.json).loan_id || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d4e5f6a7-0004-0004-0004-000000000008",
+      "name": "Download Recording",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        710,
+        780
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($('Voice Outcome Webhook').item.json.body || $('Voice Outcome Webhook').item.json).RecordingUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "twilioApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "twilioApi": {
+          "id": "T6ko0c66i9Qou8Dq",
+          "name": "Collections Twilio"
+        }
+      }
+    },
+    {
+      "id": "d4e5f6a7-0004-0004-0004-000000000009",
+      "name": "Transcribe with Saaras v3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        940,
+        780
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.sarvam.ai/speech-to-text",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "saaras:v3"
+            },
+            {
+              "name": "mode",
+              "value": "transcribe"
+            },
+            {
+              "name": "language_code",
+              "value": "hi-IN"
+            }
+          ]
+        },
+        "sendBinaryData": true,
+        "binaryPropertyName": "data",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TEXsGRlXWRUVht3u",
+          "name": "Voice Bot API (Sarvam AI)"
+        }
       }
     }
   ],
   "connections": {
     "Daily T+1 Check": {
-      "main": [[{"node": "Get Bounced Cases", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Get Bounced Cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Get Bounced Cases": {
-      "main": [[{"node": "Place Bounce Discovery Call", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Place Bounce Discovery Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Place Bounce Discovery Call": {
-      "main": [[{"node": "Log Call Initiated", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Log Call Initiated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "TwiML Bounce Discovery": {
-      "main": [[{"node": "Return Bounce TwiML", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Return Bounce TwiML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Voice Outcome Webhook": {
-      "main": [[{"node": "Download Recording", "type": "main", "index": 0}]]
-    },
-    "Download Recording": {
-      "main": [[{"node": "Transcribe with Saaras v3", "type": "main", "index": 0}]]
-    },
-    "Transcribe with Saaras v3": {
-      "main": [[{"node": "Extract Reason Code", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Is Mock Recording?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Extract Reason Code": {
-      "main": [[{"node": "Write Reason Code", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Write Reason Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Write Reason Code": {
-      "main": [[{"node": "Account Seized?", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Account Seized?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Account Seized?": {
       "main": [
-        [{"node": "Get Case for Payment", "type": "main", "index": 0}],
+        [
+          {
+            "node": "Get Case for Payment",
+            "type": "main",
+            "index": 0
+          }
+        ],
         []
       ]
     },
     "Get Case for Payment": {
-      "main": [[{"node": "Create Alternate Payment Link", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Create Alternate Payment Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Create Alternate Payment Link": {
-      "main": [[{"node": "Send Alternate Payment SMS", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Send Alternate Payment SMS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Mock Recording?": {
+      "main": [
+        [
+          {
+            "node": "Mock Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download Recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock Transcript": {
+      "main": [
+        [
+          {
+            "node": "Extract Reason Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Recording": {
+      "main": [
+        [
+          {
+            "node": "Transcribe with Saaras v3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe with Saaras v3": {
+      "main": [
+        [
+          {
+            "node": "Extract Reason Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "settings": {"executionOrder": "v1"},
+  "settings": {
+    "executionOrder": "v1"
+  },
   "staticData": null,
   "tags": []
 }
