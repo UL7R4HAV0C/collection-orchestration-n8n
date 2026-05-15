@@ -6,7 +6,10 @@
       "name": "Called by wf_case_analysis",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
-      "position": [250, 300],
+      "position": [
+        250,
+        300
+      ],
       "parameters": {}
     },
     {
@@ -14,59 +17,120 @@
       "name": "Get Case and Brief",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [480, 300],
+      "position": [
+        480,
+        300
+      ],
       "parameters": {
         "operation": "executeQuery",
         "query": "SELECT loan_id, customer_name, customer_phone, emi_amount, ai_resolution_path, ai_case_summary FROM case_state WHERE loan_id = '{{ $json.loan_id }}' LIMIT 1"
       },
-      "credentials": {"postgres": {"id": "1", "name": "Collections Postgres"}}
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
     },
     {
       "id": "c9d0e1f2-0009-0009-0009-000000000003",
       "name": "Send Brief to Tele Team",
       "type": "n8n-nodes-base.twilio",
       "typeVersion": 1,
-      "position": [710, 300],
+      "position": [
+        710,
+        300
+      ],
       "parameters": {
         "operation": "send",
-        "from": "REPLACE_WITH_TWILIO_NUMBER",
-        "to": "REPLACE_WITH_TELE_CALLER_PHONE",
-        "message": "=[TELE TASK] Case {{ $json.loan_id }} — {{ $json.customer_name }}. Action: NACH Re-registration. Brief: {{ $('Called by wf_case_analysis').first().json.tele_brief || $json.ai_case_summary }}. Call customer at {{ $json.customer_phone }}. SLA: 48hrs."
+        "from": "+15550000000",
+        "to": "{{ $vars.SUPERVISOR_PHONE }}",
+        "message": "=[TELE TASK] Case {{ $json.loan_id }} \u2014 {{ $json.customer_name }}. Action: NACH Re-registration on alternate account. Brief: {{ $json.ai_case_summary }}. Customer: {{ $json.customer_phone }}. SLA: 48hrs. Submit mandate: {{ $vars.WEBHOOK_URL }}/webhook/emandate-submitted?loan_id={{ .loan_id }}&bank=ICICI&account_last4=4721&mandate_type=E-mandate"
       },
-      "credentials": {"twilioApi": {"id": "2", "name": "Collections Twilio"}}
-    },
-    {
-      "id": "c9d0e1f2-0009-0009-0009-000000000004",
-      "name": "Wait for E-Mandate",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [940, 300],
-      "parameters": {
-        "resume": "webhook",
-        "webhookSuffix": "=emandate-{{ $json.loan_id }}",
-        "options": {}
-      }
+      "credentials": {
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "id": "c9d0e1f2-0009-0009-0009-000000000005",
       "name": "Write New NACH Details",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [1170, 300],
+      "position": [
+        1170,
+        300
+      ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET tele_caller_name = '{{ $json.tele_caller_name || 'Anjali' }}', new_nach_bank = '{{ $json.new_bank || 'ICICI' }}', new_nach_account_last4 = '{{ $json.account_last4 || '4721' }}', new_nach_mandate_type = '{{ $json.mandate_type || 'E-mandate (net banking)' }}', new_nach_status = 'SUBMITTED', case_status = 'NACH_REREGISTERED', updated_at = now() WHERE loan_id = '{{ $('Get Case and Brief').first().json.loan_id }}'"
+        "query": "UPDATE case_state SET tele_caller_name = '{{ .query.tele_caller || 'Anjali' }}', new_nach_bank = '{{ .query.bank || 'ICICI' }}', new_nach_account_last4 = '{{ .query.account_last4 || '4721' }}', new_nach_mandate_type = '{{ .query.mandate_type || 'E-mandate (net banking)' }}', new_nach_status = 'SUBMITTED', case_status = 'NACH_REREGISTERED', updated_at = now() WHERE loan_id = '{{ .query.loan_id }}'"
       },
-      "credentials": {"postgres": {"id": "1", "name": "Collections Postgres"}}
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000020",
+      "name": "Emandate Submitted Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        250,
+        500
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "emandate-submitted",
+        "responseMode": "lastNode",
+        "options": {}
+      }
     }
   ],
   "connections": {
-    "Called by wf_case_analysis": {"main": [[{"node": "Get Case and Brief", "type": "main", "index": 0}]]},
-    "Get Case and Brief": {"main": [[{"node": "Send Brief to Tele Team", "type": "main", "index": 0}]]},
-    "Send Brief to Tele Team": {"main": [[{"node": "Wait for E-Mandate", "type": "main", "index": 0}]]},
-    "Wait for E-Mandate": {"main": [[{"node": "Write New NACH Details", "type": "main", "index": 0}]]}
+    "Called by wf_case_analysis": {
+      "main": [
+        [
+          {
+            "node": "Get Case and Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Case and Brief": {
+      "main": [
+        [
+          {
+            "node": "Send Brief to Tele Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Brief to Tele Team": {},
+    "Emandate Submitted Webhook": {
+      "main": [
+        [
+          {
+            "node": "Write New NACH Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": {"executionOrder": "v1"},
+  "settings": {
+    "executionOrder": "v1"
+  },
   "staticData": null,
   "tags": []
 }

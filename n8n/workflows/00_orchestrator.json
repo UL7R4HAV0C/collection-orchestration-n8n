@@ -1,75 +1,244 @@
 {
-  "name": "Orchestrator — Collections",
+  "name": "Orchestrator \u2014 Collections",
   "nodes": [
     {
       "id": "e1f2a3b4-0000-0000-0000-000000000001",
       "name": "NACH Bounce Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 100],
-      "parameters": {"httpMethod": "POST", "path": "orchestrator/nach-bounce", "responseMode": "lastNode", "options": {}}
+      "position": [
+        250,
+        100
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "orchestrator/nach-bounce",
+        "responseMode": "lastNode",
+        "options": {}
+      }
     },
     {
       "id": "e1f2a3b4-0000-0000-0000-000000000002",
       "name": "WhatsApp Screenshot Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 220],
-      "parameters": {"httpMethod": "POST", "path": "orchestrator/whatsapp-inbound", "responseMode": "lastNode", "options": {}}
+      "position": [
+        250,
+        220
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "orchestrator/whatsapp-inbound",
+        "responseMode": "lastNode",
+        "options": {}
+      }
     },
     {
       "id": "e1f2a3b4-0000-0000-0000-000000000003",
       "name": "Voice Outcome Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 340],
-      "parameters": {"httpMethod": "POST", "path": "orchestrator/voice-outcome", "responseMode": "lastNode", "options": {}}
+      "position": [
+        250,
+        340
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "orchestrator/voice-outcome",
+        "responseMode": "lastNode",
+        "options": {}
+      }
     },
     {
       "id": "e1f2a3b4-0000-0000-0000-000000000004",
       "name": "NACH Success Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 460],
-      "parameters": {"httpMethod": "POST", "path": "orchestrator/nach-success", "responseMode": "lastNode", "options": {}}
+      "position": [
+        250,
+        460
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "orchestrator/nach-success",
+        "responseMode": "lastNode",
+        "options": {}
+      }
     },
     {
       "id": "e1f2a3b4-0000-0000-0000-000000000005",
       "name": "Daily Schedule Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [250, 580],
-      "parameters": {"rule": {"interval": [{"field": "cronExpression", "expression": "0 8 * * *"}]}}
+      "position": [
+        250,
+        580
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "e1f2a3b4-0000-0000-0000-000000000006",
       "name": "Read Case Status",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [530, 340],
+      "position": [
+        530,
+        340
+      ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT loan_id, case_status FROM case_state WHERE loan_id = '{{ $json.loan_id }}' ORDER BY created_at DESC LIMIT 1"
+        "query": "SELECT loan_id, case_status FROM case_state WHERE loan_id = '{{ ($json.body || $json).loan_id }}' ORDER BY created_at DESC LIMIT 1"
       },
-      "credentials": {"postgres": {"id": "1", "name": "Collections Postgres"}}
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
     },
     {
       "id": "e1f2a3b4-0000-0000-0000-000000000007",
       "name": "Route by Status",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
-      "position": [760, 340],
+      "position": [
+        760,
+        340
+      ],
       "parameters": {
         "mode": "rules",
         "options": {},
         "rules": {
           "values": [
-            {"conditions": {"options": {"caseSensitive": false}, "conditions": [{"leftValue": "={{ $json.case_status }}", "rightValue": "BOUNCED", "operator": {"type": "string", "operation": "equals"}}], "combinator": "and"}, "renameOutput": false, "outputKey": "bounced"},
-            {"conditions": {"options": {"caseSensitive": false}, "conditions": [{"leftValue": "={{ $json.case_status }}", "rightValue": "REASON_DISCOVERED", "operator": {"type": "string", "operation": "equals"}}], "combinator": "and"}, "renameOutput": false, "outputKey": "reason_discovered"},
-            {"conditions": {"options": {"caseSensitive": false}, "conditions": [{"leftValue": "={{ $json.case_status }}", "rightValue": "OCR_CONFIRMED", "operator": {"type": "string", "operation": "equals"}}], "combinator": "and"}, "renameOutput": false, "outputKey": "ocr_confirmed"},
-            {"conditions": {"options": {"caseSensitive": false}, "conditions": [{"leftValue": "={{ $json.case_status }}", "rightValue": "COLLECTED", "operator": {"type": "string", "operation": "equals"}}], "combinator": "and"}, "renameOutput": false, "outputKey": "collected"},
-            {"conditions": {"options": {"caseSensitive": false}, "conditions": [{"leftValue": "={{ $json.case_status }}", "rightValue": "REHAB_ALLOCATED", "operator": {"type": "string", "operation": "equals"}}], "combinator": "and"}, "renameOutput": false, "outputKey": "rehab_allocated"},
-            {"conditions": {"options": {"caseSensitive": false}, "conditions": [{"leftValue": "={{ $json.case_status }}", "rightValue": "NACH_REREGISTERED", "operator": {"type": "string", "operation": "equals"}}], "combinator": "and"}, "renameOutput": false, "outputKey": "nach_reregistered"}
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.case_status }}",
+                    "rightValue": "BOUNCED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": false,
+              "outputKey": "bounced"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.case_status }}",
+                    "rightValue": "REASON_DISCOVERED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": false,
+              "outputKey": "reason_discovered"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.case_status }}",
+                    "rightValue": "OCR_CONFIRMED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": false,
+              "outputKey": "ocr_confirmed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.case_status }}",
+                    "rightValue": "COLLECTED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": false,
+              "outputKey": "collected"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.case_status }}",
+                    "rightValue": "REHAB_ALLOCATED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": false,
+              "outputKey": "rehab_allocated"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.case_status }}",
+                    "rightValue": "NACH_REREGISTERED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": false,
+              "outputKey": "nach_reregistered"
+            }
           ]
         }
       }
@@ -79,12 +248,26 @@
       "name": "Call wf_voice_bot_bounce",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [990, 180],
+      "position": [
+        990,
+        180
+      ],
       "parameters": {
         "source": "database",
-        "workflowId": {"__rl": true, "value": "wf_voice_bot_bounce", "mode": "name"},
-        "options": {"waitForSubWorkflow": false},
-        "workflowInputs": {"mappingMode": "defineBelow", "value": {"loan_id": "={{ $json.loan_id }}"}}
+        "workflowId": {
+          "__rl": true,
+          "value": "TUBibTHar6B8n7U5",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $json.loan_id }}"
+          }
+        }
       }
     },
     {
@@ -92,12 +275,26 @@
       "name": "Call wf_ocr_screenshot",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [990, 300],
+      "position": [
+        990,
+        300
+      ],
       "parameters": {
         "source": "database",
-        "workflowId": {"__rl": true, "value": "wf_ocr_screenshot", "mode": "name"},
-        "options": {"waitForSubWorkflow": false},
-        "workflowInputs": {"mappingMode": "defineBelow", "value": {"loan_id": "={{ $json.loan_id }}"}}
+        "workflowId": {
+          "__rl": true,
+          "value": "0MyxoWFjVC18NnLp",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $json.loan_id }}"
+          }
+        }
       }
     },
     {
@@ -105,12 +302,26 @@
       "name": "Call wf_field_recommend",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [990, 420],
+      "position": [
+        990,
+        420
+      ],
       "parameters": {
         "source": "database",
-        "workflowId": {"__rl": true, "value": "wf_field_recommend", "mode": "name"},
-        "options": {"waitForSubWorkflow": false},
-        "workflowInputs": {"mappingMode": "defineBelow", "value": {"loan_id": "={{ $json.loan_id }}"}}
+        "workflowId": {
+          "__rl": true,
+          "value": "umv2yy8x3Aup0NQH",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $json.loan_id }}"
+          }
+        }
       }
     },
     {
@@ -118,12 +329,26 @@
       "name": "Call wf_case_analysis",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [990, 540],
+      "position": [
+        990,
+        540
+      ],
       "parameters": {
         "source": "database",
-        "workflowId": {"__rl": true, "value": "wf_case_analysis", "mode": "name"},
-        "options": {"waitForSubWorkflow": false},
-        "workflowInputs": {"mappingMode": "defineBelow", "value": {"loan_id": "={{ $json.loan_id }}"}}
+        "workflowId": {
+          "__rl": true,
+          "value": "Ss8xTRBwW5DmDx6X",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $json.loan_id }}"
+          }
+        }
       }
     },
     {
@@ -131,12 +356,26 @@
       "name": "Call wf_tele_rehab",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [990, 660],
+      "position": [
+        990,
+        660
+      ],
       "parameters": {
         "source": "database",
-        "workflowId": {"__rl": true, "value": "wf_tele_rehab", "mode": "name"},
-        "options": {"waitForSubWorkflow": false},
-        "workflowInputs": {"mappingMode": "defineBelow", "value": {"loan_id": "={{ $json.loan_id }}"}}
+        "workflowId": {
+          "__rl": true,
+          "value": "af0fhOFjo7Vqh9A7",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $json.loan_id }}"
+          }
+        }
       }
     },
     {
@@ -144,33 +383,135 @@
       "name": "Call wf_next_cycle_monitor",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [990, 780],
+      "position": [
+        990,
+        780
+      ],
       "parameters": {
         "source": "database",
-        "workflowId": {"__rl": true, "value": "wf_next_cycle_monitor", "mode": "name"},
-        "options": {"waitForSubWorkflow": false},
-        "workflowInputs": {"mappingMode": "defineBelow", "value": {"loan_id": "={{ $json.loan_id }}"}}
+        "workflowId": {
+          "__rl": true,
+          "value": "w4mMywzkCG3BuRS5",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $json.loan_id }}"
+          }
+        }
       }
     }
   ],
   "connections": {
-    "NACH Bounce Trigger": {"main": [[{"node": "Read Case Status", "type": "main", "index": 0}]]},
-    "WhatsApp Screenshot Trigger": {"main": [[{"node": "Read Case Status", "type": "main", "index": 0}]]},
-    "Voice Outcome Trigger": {"main": [[{"node": "Read Case Status", "type": "main", "index": 0}]]},
-    "NACH Success Trigger": {"main": [[{"node": "Read Case Status", "type": "main", "index": 0}]]},
-    "Route by Status": {
+    "NACH Bounce Trigger": {
       "main": [
-        [{"node": "Call wf_voice_bot_bounce", "type": "main", "index": 0}],
-        [{"node": "Call wf_ocr_screenshot", "type": "main", "index": 0}],
-        [{"node": "Call wf_field_recommend", "type": "main", "index": 0}],
-        [{"node": "Call wf_case_analysis", "type": "main", "index": 0}],
-        [{"node": "Call wf_tele_rehab", "type": "main", "index": 0}],
-        [{"node": "Call wf_next_cycle_monitor", "type": "main", "index": 0}]
+        [
+          {
+            "node": "Read Case Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Read Case Status": {"main": [[{"node": "Route by Status", "type": "main", "index": 0}]]}
+    "WhatsApp Screenshot Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Case Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice Outcome Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Case Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NACH Success Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Case Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Status": {
+      "main": [
+        [
+          {
+            "node": "Call wf_voice_bot_bounce",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call wf_ocr_screenshot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call wf_field_recommend",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call wf_case_analysis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call wf_tele_rehab",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call wf_next_cycle_monitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Case Status": {
+      "main": [
+        [
+          {
+            "node": "Route by Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
-  "settings": {"executionOrder": "v1"},
+  "settings": {
+    "executionOrder": "v1"
+  },
   "staticData": null,
   "tags": []
 }

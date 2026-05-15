@@ -5,7 +5,7 @@
 
 set -e
 
-N8N_URL="http://localhost:5678"
+N8N_URL="http://localhost:5679"
 ENV_FILE=".env"
 
 if [ ! -f "$ENV_FILE" ]; then
