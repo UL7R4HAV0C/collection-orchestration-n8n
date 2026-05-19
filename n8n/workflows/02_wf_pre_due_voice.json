@@ -51,7 +51,7 @@
         "bodyParameters": {
           "parameters": [
             { "name": "To", "value": "={{ $json.customer_phone }}" },
-            { "name": "From", "value": "+15550000000" },
+            { "name": "From", "value": "={{ $env.TWILIO_PHONE_NUMBER }}" },
             { "name": "Url", "value": "={{ {{ $vars.WEBHOOK_URL }} }}/webhook/twiml/pre-due" },
             { "name": "Record", "value": "true" },
             { "name": "RecordingStatusCallback", "value": "={{ {{ $vars.WEBHOOK_URL }} }}/webhook/voice-outcome" },

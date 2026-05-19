@@ -76,7 +76,7 @@
       ],
       "parameters": {
         "operation": "send",
-        "from": "+15550000000",
+        "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
         "to": "{{ $vars.SUPERVISOR_PHONE }}",
         "message": "=[APPROVAL REQUIRED] Case {{ $json.loan_id }} \u2014 {{ $json.customer_name }}. Agent: {{ $json.agent_name }} ({{ $json.distance_km }}km). Amount: \u20b9{{ $json.emi_amount }} cash. Approve here: {{ $vars.WEBHOOK_URL }}/webhook/supervisor-approve?loan_id={{ $json.loan_id }}&supervisor=Vikram"
       },

@@ -129,7 +129,7 @@
       ],
       "parameters": {
         "operation": "send",
-        "from": "whatsapp:+15550000000",
+        "from": "=whatsapp:{{ $env.TWILIO_PHONE_NUMBER }}",
         "to": "=whatsapp:{{ .item.json.customer_whatsapp }}",
         "message": "=Payment of \u20b9{{ .item.json.emi_amount }} received by our representative {{ .item.json.field_agent_name }}. Receipt no: #{{ .receipt_number }}. Thank you, {{ .item.json.customer_name }}."
       },

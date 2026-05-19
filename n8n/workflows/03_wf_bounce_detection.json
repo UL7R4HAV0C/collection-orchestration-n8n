@@ -82,7 +82,7 @@
       "position": [1170, 420],
       "parameters": {
         "operation": "send",
-        "from": "+15550000000",
+        "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
         "to": "={{ $('Mark Case BOUNCED').item.json.customer_phone }}",
         "message": "=Your EMI of ₹{{ $('Mark Case BOUNCED').item.json.emi_amount }} could not be processed today. Please pay immediately to avoid late fees: {{ $json.short_url }} — Collections Team"
       },

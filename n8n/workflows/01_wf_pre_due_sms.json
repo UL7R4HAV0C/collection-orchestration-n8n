@@ -53,7 +53,7 @@
       "position": [940, 300],
       "parameters": {
         "operation": "send",
-        "from": "+15550000000",
+        "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
         "to": "={{ $json.to }}",
         "message": "={{ $json.body }}"
       },

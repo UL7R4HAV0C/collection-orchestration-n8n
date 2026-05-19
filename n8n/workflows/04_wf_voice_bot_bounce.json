@@ -65,7 +65,7 @@
             },
             {
               "name": "From",
-              "value": "+15550000000"
+              "value": "={{ $env.TWILIO_PHONE_NUMBER }}"
             },
             {
               "name": "Url",
@@ -295,7 +295,7 @@
       ],
       "parameters": {
         "operation": "send",
-        "from": "+15550000000",
+        "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
         "to": "={{ $json.customer_phone }}",
         "message": "=We're sorry to hear about your account issue. Please use this link to pay your EMI from another method: {{ $json.short_url }} (valid 24hrs) \u2014 Collections Team"
       },

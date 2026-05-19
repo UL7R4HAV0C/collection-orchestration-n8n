@@ -125,7 +125,7 @@
       ],
       "parameters": {
         "operation": "send",
-        "from": "whatsapp:+15550000000",
+        "from": "=whatsapp:{{ $env.TWILIO_PHONE_NUMBER }}",
         "to": "=whatsapp:{{ $('Get Next Cycle Cases').first().json.customer_whatsapp }}",
         "message": "=Hi {{ $('Get Next Cycle Cases').first().json.customer_name }}, your EMI of \u20b9{{ $('Get Next Cycle Cases').first().json.emi_amount }} will be auto-debited tomorrow from your {{ $('Get Next Cycle Cases').first().json.new_nach_bank }} account (****{{ $('Get Next Cycle Cases').first().json.new_nach_account_last4 }}). Need to pay manually? {{ $json.short_url }} \u2014 Collections Team"
       },

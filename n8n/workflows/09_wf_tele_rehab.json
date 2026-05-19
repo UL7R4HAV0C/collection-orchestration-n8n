@@ -43,7 +43,7 @@
       ],
       "parameters": {
         "operation": "send",
-        "from": "+15550000000",
+        "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
         "to": "{{ $vars.SUPERVISOR_PHONE }}",
         "message": "=[TELE TASK] Case {{ $json.loan_id }} \u2014 {{ $json.customer_name }}. Action: NACH Re-registration on alternate account. Brief: {{ $json.ai_case_summary }}. Customer: {{ $json.customer_phone }}. SLA: 48hrs. Submit mandate: {{ $vars.WEBHOOK_URL }}/webhook/emandate-submitted?loan_id={{ .loan_id }}&bank=ICICI&account_last4=4721&mandate_type=E-mandate"
       },
