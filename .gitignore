@@ -20,3 +20,4 @@ node_modules/
 
 # Claude Code local config
 .claude/
+.n8n_tmp_*

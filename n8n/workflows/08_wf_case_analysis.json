@@ -48,25 +48,14 @@
     {
       "id": "b8c9d0e1-0008-0008-0008-000000000004",
       "name": "Call AWS Bedrock Claude",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         940,
         300
       ],
       "parameters": {
-        "mode": "manual",
-        "assignments": {
-          "assignments": [
-            {
-              "id": "1",
-              "name": "content",
-              "value": "[{\"text\": \"{\\\"resolution_path\\\": \\\"NACH_REREGISTER\\\", \\\"case_summary\\\": \\\"Customer Prem Kumar had his HDFC account seized under court order. OCR confirmed legal hold. Cash collected by field agent. Root cause requires NACH re-registration on an active alternate account.\\\", \\\"tele_brief\\\": \\\"Assist Prem Kumar in registering a new account for NACH mandate. Current HDFC account is frozen.\\\", \\\"priority\\\": \\\"MEDIUM\\\"}\"}]",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
+        "jsCode": "const https = require('https');\nconst crypto = require('crypto');\nconst input = $input.first().json;\nconst accessKey = process.env.AWS_ACCESS_KEY_ID;\nconst secretKey = process.env.AWS_SECRET_ACCESS_KEY;\nif (!accessKey || !secretKey) {\n  throw new Error('AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY not found in environment. Check docker-compose.yml.');\n}\nconst region = 'ap-south-1';\nconst service = 'bedrock';\nconst modelId = 'global.anthropic.claude-sonnet-4-6';\nconst host = 'bedrock-runtime.' + region + '.amazonaws.com';\nconst urlPath = '/model/' + modelId + '/invoke';\nconst requestBody = JSON.stringify({\n  anthropic_version: 'bedrock-2023-05-31',\n  max_tokens: 1024,\n  system: input.system_prompt,\n  messages: [{ role: 'user', content: input.user_prompt }]\n});\nfunction sha256hex(d) {\n  return crypto.createHash('sha256').update(d, 'utf8').digest('hex');\n}\nconst now = new Date();\nconst pad = n => String(n).padStart(2, '0');\nconst amzDate = now.getUTCFullYear() + pad(now.getUTCMonth()+1) + pad(now.getUTCDate()) + 'T' + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + 'Z';\nconst dateStamp = amzDate.slice(0, 8);\nconst NL = '\\n';\nconst payloadHash = sha256hex(requestBody);\nconst canonicalHeaders = 'content-type:application/json' + NL + 'host:' + host + NL + 'x-amz-date:' + amzDate + NL;\nconst signedHeaders = 'content-type;host;x-amz-date';\nconst canonicalRequest = 'POST' + NL + urlPath + NL + '' + NL + canonicalHeaders + signedHeaders + NL + payloadHash;\nconst credScope = dateStamp + '/' + region + '/' + service + '/aws4_request';\nconst stringToSign = 'AWS4-HMAC-SHA256' + NL + amzDate + NL + credScope + NL + sha256hex(canonicalRequest);\nconst kDate    = crypto.createHmac('sha256', Buffer.from('AWS4' + secretKey, 'utf8')).update(dateStamp).digest();\nconst kRegion  = crypto.createHmac('sha256', kDate).update(region).digest();\nconst kService = crypto.createHmac('sha256', kRegion).update(service).digest();\nconst kSigning = crypto.createHmac('sha256', kService).update('aws4_request').digest();\nconst sig = crypto.createHmac('sha256', kSigning).update(stringToSign).digest('hex');\nconst authHeader = 'AWS4-HMAC-SHA256 Credential=' + accessKey + '/' + credScope + ', SignedHeaders=' + signedHeaders + ', Signature=' + sig;\nconst response = await new Promise((resolve, reject) => {\n  const bodyBuf = Buffer.from(requestBody, 'utf8');\n  https.request({\n    hostname: host,\n    path: urlPath,\n    method: 'POST',\n    headers: {\n      'Content-Type': 'application/json',\n      'X-Amz-Date': amzDate,\n      'Authorization': authHeader,\n      'Content-Length': bodyBuf.length\n    }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => {\n      const raw = Buffer.concat(chunks).toString();\n      try { resolve(JSON.parse(raw)); } catch(e) { resolve({ error: raw }); }\n    });\n  }).on('error', reject).end(bodyBuf);\n});\nreturn [{ json: response }];"
       }
     },
     {
@@ -115,7 +104,7 @@
         "source": "database",
         "workflowId": {
           "__rl": true,
-          "value": "af0fhOFjo7Vqh9A7",
+          "value": "xJf05VTfVZGqEw52",
           "mode": "id"
         },
         "options": {

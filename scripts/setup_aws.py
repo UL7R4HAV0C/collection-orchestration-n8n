@@ -22,7 +22,7 @@ from botocore.exceptions import ClientError
 
 REGION = "ap-south-1"
 BUCKET_SUFFIX = "collections-ocr"
-BEDROCK_MODEL_ID = "anthropic.claude-3-5-sonnet-20241022-v2:0"
+BEDROCK_MODEL_ID = "global.anthropic.claude-sonnet-4-6"
 
 
 # ── S3 ────────────────────────────────────────────────────────────────────────

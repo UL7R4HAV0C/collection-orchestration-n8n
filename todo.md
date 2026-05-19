@@ -91,7 +91,7 @@ PowerShell: python scripts/setup_aws.py
 
 The script prints the bucket name at the end. Then open `wf_ocr_screenshot` in n8n UI and replace `REPLACE_WITH_BUCKET_NAME` in 2 nodes (Upload to S3 + Run Textract OCR).
 
-> **Note:** If Bedrock model access isn't enabled, the script will tell you. That one step still needs AWS Console → Bedrock → Model access → ap-south-1 → enable `anthropic.claude-3-5-sonnet-20241022-v2:0`.
+> **Note:** If Bedrock model access isn't enabled, the script will tell you. That one step still needs AWS Console → Bedrock → Model access → ap-south-1 → enable `global.anthropic.claude-sonnet-4-6`.
 
 ### Step 6 — Fill remaining phone number placeholders in n8n UI
 
@@ -161,7 +161,7 @@ These must be done in the n8n UI before activating any workflow:
 | `REPLACE_WITH_BUCKET_NAME` | Your S3 bucket name | wf_ocr_screenshot (2 occurrences) |
 
 ### AWS Bedrock
-- Enable model `anthropic.claude-3-5-sonnet-20241022-v2:0` in AWS Console → Bedrock → Model access → ap-south-1
+- Enable model `global.anthropic.claude-sonnet-4-6` in AWS Console → Bedrock → Model access → ap-south-1
 
 ---
 
