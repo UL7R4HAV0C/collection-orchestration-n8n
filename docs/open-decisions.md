@@ -9,7 +9,7 @@ Each item below is either a technical decision that needs a second opinion, a kn
 
 ## 1. AWS Bedrock SigV4 Signing Bug
 
-**Status:** Mocked with hardcoded response  
+**Status:** ✅ Fixed — Lambda proxy via API Gateway (Option C)  
 **Impact:** AI case analysis returns fake data instead of real Claude output
 
 **What happened:**  
@@ -230,7 +230,7 @@ Deploy n8n on a real domain (EC2, ECS, etc.). Remove ngrok entirely. No variable
 
 | # | Issue | Current State | Effort to Fix | Priority |
 |---|---|---|---|---|
-| 1 | Bedrock SigV4 | Mocked | Medium (Code node) | High |
+| 1 | Bedrock SigV4 | ✅ Fixed (Lambda + API Gateway) | — | — |
 | 2 | Wait node bug | Two-exec handoff | Low-High (keep or upgrade n8n) | Medium |
 | 3 | Razorpay | Mocked | Low (KYC needed) | Low |
 | 4 | Field agent app | Silent fail | High (backend needed) | High |

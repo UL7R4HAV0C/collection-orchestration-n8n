@@ -210,6 +210,18 @@ your account ID matches `AWS_ACCOUNT_ID` in `.env`.
 
 ---
 
+### Step 6.5 — Deploy case analysis Lambda
+
+```
+PowerShell: python scripts/deploy_lambda.py
+```
+
+Copy the printed `CASE_ANALYSIS_API_URL` and `CASE_ANALYSIS_API_KEY` into `.env`.
+
+Also set `CASE_ANALYSIS_API_URL` in n8n UI → **Settings → Variables** (same as `WEBHOOK_URL`).
+
+---
+
 ### Step 7 — Import workflows
 
 ```bash
@@ -499,6 +511,7 @@ PowerShell: python scripts/activate_workflows.py
 | `python scripts/fix_workflow_ids.py` | PowerShell | Updates Execute Workflow node IDs | Must run after every fresh import |
 | `python scripts/activate_workflows.py` | PowerShell | Publishes all workflows in dependency order | n8n 2.x: Publish = Activate |
 | `python scripts/setup_aws.py` | PowerShell | Creates S3 bucket + checks Bedrock | Requires `pip install boto3` |
+| `python scripts/deploy_lambda.py` | PowerShell | Creates Lambda + API Gateway + API key | Run once after setup_aws.py; prints CASE_ANALYSIS_API_URL and CASE_ANALYSIS_API_KEY |
 | `python scripts/delete_all_workflows.py` | PowerShell | Deletes all workflows via API | Use when UI only shows Archive |
 
 ---
