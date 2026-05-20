@@ -355,6 +355,37 @@ def wire_credentials(api_key):
     print(f"  {updated} workflows updated, {skipped} already correct.")
 
 
+# ── Step 4: Sync demo customer phone from .env ────────────────────────────────
+
+def seed_demo_phone(env):
+    print("─" * 50)
+    print("Step 4: Syncing demo customer phone")
+    print("─" * 50)
+
+    phone = env.get("DEMO_CUSTOMER_PHONE", "")
+    if not phone or phone in PLACEHOLDERS or "XXXXXXXXXX" in phone or "REPLACEME" in phone:
+        print("  ⚠️  DEMO_CUSTOMER_PHONE not set in .env — skipping")
+        print()
+        return
+
+    import subprocess
+    sql = (
+        f"UPDATE loan_accounts SET customer_phone='{phone}', customer_whatsapp='{phone}' "
+        f"WHERE loan_id='LOAN-PK-2024-001';"
+        f"UPDATE case_state SET customer_phone='{phone}', customer_whatsapp='{phone}' "
+        f"WHERE loan_id='LOAN-PK-2024-001';"
+    )
+    result = subprocess.run(
+        ["docker", "compose", "exec", "postgres", "psql", "-U", "n8n", "-d", "n8n", "-c", sql],
+        capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        print(f"  ✗  DB update failed: {result.stderr.strip()}")
+    else:
+        print(f"  ✓  customer_phone set to {phone} in loan_accounts + case_state")
+    print()
+
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def main():
@@ -371,11 +402,10 @@ def main():
     create_n8n_variables(env, api_key)
     create_credentials(env, api_key)
     wire_credentials(api_key)
+    seed_demo_phone(env)
 
     print("\n" + "─" * 50)
     print("Done.")
-    print("\nNext: fill in REPLACE_WITH_* phone number placeholders in n8n UI")
-    print("(or update workflow JSONs and re-run: bash n8n/import.sh)")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ INSERT INTO loan_accounts
   (loan_id, customer_name, customer_phone, customer_whatsapp,
    emi_amount, emi_due_date, nach_bank, nach_account_last4)
 VALUES
-  ('LOAN-PK-2024-001', 'Prem Kumar', '+919876543210', '+919876543210',
+  ('LOAN-PK-2024-001', 'Prem Kumar', '+91REPLACEME', '+91REPLACEME',
    12400.00, '2024-01-15', 'HDFC', '1234')
 ON CONFLICT (loan_id) DO NOTHING;
 
