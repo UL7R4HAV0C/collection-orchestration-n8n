@@ -4,6 +4,8 @@ import boto3
 MODEL_ID = 'global.anthropic.claude-sonnet-4-6'
 REGION = 'ap-south-1'
 
+_client = boto3.client('bedrock-runtime', region_name=REGION)
+
 
 def lambda_handler(event, context):
     try:
@@ -17,8 +19,7 @@ def lambda_handler(event, context):
         return _response(400, {'error': f'Invalid JSON body: {e}'})
 
     try:
-        client = boto3.client('bedrock-runtime', region_name=REGION)
-        raw = client.invoke_model(
+        raw = _client.invoke_model(
             modelId=MODEL_ID,
             body=json.dumps({
                 'anthropic_version': 'bedrock-2023-05-31',
@@ -35,6 +36,13 @@ def lambda_handler(event, context):
 
         try:
             parsed = json.loads(content_text)
+            if not isinstance(parsed, dict):
+                parsed = {
+                    'resolution_path': 'NACH_REREGISTER',
+                    'case_summary': content_text[:200],
+                    'tele_brief': 'Assist customer with NACH re-registration.',
+                    'priority': 'MEDIUM'
+                }
         except json.JSONDecodeError:
             parsed = {
                 'resolution_path': 'NACH_REREGISTER',
