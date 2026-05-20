@@ -185,6 +185,30 @@ N8N_VARIABLES = [
 ]
 
 
+def _set_variables_via_db(env):
+    """Fallback: write variables directly to n8n's PostgreSQL when the API is blocked."""
+    import subprocess
+    for var in N8N_VARIABLES:
+        key = var["key"]
+        val = env.get(var["env_key"], "")
+        if not val or val in PLACEHOLDERS:
+            print(f"  ⚠️  {key} — skipped (not set in .env)")
+            continue
+        sql = (
+            f"INSERT INTO variables (id, key, type, value) "
+            f"VALUES (gen_random_uuid(), '{key}', 'string', '{val}') "
+            f"ON CONFLICT (key) WHERE \"projectId\" IS NULL DO UPDATE SET value = EXCLUDED.value;"
+        )
+        result = subprocess.run(
+            ["docker", "compose", "exec", "postgres", "psql", "-U", "n8n", "-d", "n8n", "-c", sql],
+            capture_output=True, text=True
+        )
+        if result.returncode != 0:
+            print(f"  ✗  {key} — DB insert failed: {result.stderr.strip()[:80]}")
+        else:
+            print(f"  ✓  {key} — set via DB")
+
+
 def create_n8n_variables(env, api_key):
     print("─" * 50)
     print("Step 1: Creating n8n Variables")
@@ -192,7 +216,9 @@ def create_n8n_variables(env, api_key):
 
     existing_raw, err = api_request("GET", "/api/v1/variables", api_key=api_key)
     if err:
-        print(f"  ⚠️  Could not fetch variables ({err}) — skipping this step")
+        print(f"  ⚠️  Public API blocked ({err})")
+        print(f"  → Falling back to direct DB insert via docker compose exec ...")
+        _set_variables_via_db(env)
         print()
         return
 
