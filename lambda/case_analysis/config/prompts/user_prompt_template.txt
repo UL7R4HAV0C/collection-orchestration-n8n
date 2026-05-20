@@ -1,0 +1,17 @@
+Analyze this case:
+
+LOAN: {loan_id} | Customer: {customer_name}
+NACH Return: {nach_return_code}
+Customer Reason: {reason_code}
+OCR Evidence: {ocr_extracted_text}
+Bank: {ocr_bank_detected} | Classification: {ocr_classification} | Confidence: {ocr_confidence}
+Voice Summary: {voice_call_summary}
+Payment Recovered: {payment_recovered}
+
+Respond with JSON:
+{
+  "resolution_path": "NACH_REREGISTER" or "LEGAL_ACTION" or "PAYMENT_PLAN" or "MANUAL_REVIEW",
+  "case_summary": "max 200 word summary",
+  "tele_brief": "max 100 word brief for tele-caller",
+  "priority": "HIGH" or "MEDIUM" or "LOW"
+}

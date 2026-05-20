@@ -1,0 +1,27 @@
+{
+  "name": "collections-api",
+  "stage": "prod",
+  "region": "ap-south-1",
+  "endpoint_type": "REGIONAL",
+  "resource": "/analyze",
+  "method": "POST",
+  "auth": "API_KEY",
+  "header": "x-api-key",
+  "integration": "AWS_PROXY",
+  "lambda_function": "case-analysis-bedrock",
+  "timeout_ms": 30000,
+  "request_body": {
+    "loan_id": "string (required)",
+    "system_prompt": "string (required)",
+    "user_prompt": "string (required)"
+  },
+  "response_200": {
+    "loan_id": "string",
+    "ai_resolution_path": "NACH_REREGISTER | LEGAL_ACTION | PAYMENT_PLAN | MANUAL_REVIEW",
+    "ai_case_summary": "string (max 200 words)",
+    "tele_brief": "string (max 100 words)",
+    "priority": "HIGH | MEDIUM | LOW"
+  },
+  "response_400": { "error": "string" },
+  "response_500": { "error": "string" }
+}
