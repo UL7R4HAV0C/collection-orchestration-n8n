@@ -63,6 +63,15 @@ CREDENTIALS = [
         },
     },
     {
+        "name": "Case Analysis API Key",
+        "type": "httpHeaderAuth",
+        "check_keys": ["CASE_ANALYSIS_API_KEY"],
+        "build_data": lambda e: {
+            "name": "x-api-key",
+            "value": e["CASE_ANALYSIS_API_KEY"],
+        },
+    },
+    {
         "name": "Collections AWS",
         "type": "aws",
         "check_keys": ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"],
@@ -93,6 +102,8 @@ PLACEHOLDERS = {
     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "rzp_test_xxxxxxxxxxxxxxxx",
     "change_me_in_dot_env",
+    "replace_with_api_gateway_url",
+    "replace_with_api_key",
     "",
 }
 
@@ -170,6 +181,7 @@ N8N_VARIABLES = [
     {"key": "AWS_ACCESS_KEY_ID",     "env_key": "AWS_ACCESS_KEY_ID"},
     {"key": "AWS_SECRET_ACCESS_KEY", "env_key": "AWS_SECRET_ACCESS_KEY"},
     {"key": "WEBHOOK_URL",           "env_key": "WEBHOOK_URL"},
+    {"key": "CASE_ANALYSIS_API_URL", "env_key": "CASE_ANALYSIS_API_URL"},
 ]
 
 
