@@ -21,3 +21,4 @@ node_modules/
 # Claude Code local config
 .claude/
 .n8n_tmp_*
+lambda/case_analysis/__pycache__/
