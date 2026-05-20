@@ -83,7 +83,7 @@ CREDENTIALS = [
     },
     {
         "name": "Collections Razorpay",
-        "type": "httpBasicAuth",
+        "type": "httpBasicAuthApi",
         "check_keys": ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"],
         "build_data": lambda e: {
             "user": e["RAZORPAY_KEY_ID"],

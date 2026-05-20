@@ -82,15 +82,15 @@
       "parameters": {
         "method": "POST",
         "url": "https://api.razorpay.com/v1/payment_links/",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "httpBasicAuth",
+        "authentication": "genericCredentialType",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n  \"amount\": {{ $('Parse NACH Return').item.json.emi_amount * 100 }},\n  \"currency\": \"INR\",\n  \"reference_id\": \"{{ $('Parse NACH Return').item.json.loan_id }}\",\n  \"description\": \"EMI payment recovery — {{ $('Parse NACH Return').item.json.loan_id }}\",\n  \"customer\": {\n    \"name\": \"{{ $('Mark Case BOUNCED').item.json.customer_name }}\",\n    \"contact\": \"{{ $('Mark Case BOUNCED').item.json.customer_phone }}\"\n  },\n  \"notify\": { \"sms\": false },\n  \"reminder_enable\": false\n}",
-        "options": {}
+        "options": {},
+        "genericAuthType": "httpBasicAuthApi"
       },
       "credentials": {
-        "httpBasicAuth": {
+        "httpBasicAuthApi": {
           "id": "REPLACE_AFTER_SETUP",
           "name": "Collections Razorpay"
         }
