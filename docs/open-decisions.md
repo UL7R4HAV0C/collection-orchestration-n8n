@@ -1,6 +1,6 @@
 # Open Decisions & Issues — Collections Orchestration POC
-**Last updated:** 2026-05-14  
-**Branch:** `feature/pp`  
+**Last updated:** 2026-05-20  
+**Branch:** `main`  
 **For:** Review and input from all collaborators before implementation
 
 Each item below is either a technical decision that needs a second opinion, a known limitation with multiple fix options, or a design question that affects the demo.
@@ -10,38 +10,17 @@ Each item below is either a technical decision that needs a second opinion, a kn
 ## 1. AWS Bedrock SigV4 Signing Bug
 
 **Status:** ✅ Fixed — Lambda proxy via API Gateway (Option C)  
-**Impact:** AI case analysis returns fake data instead of real Claude output
+**Resolution:** `case-analysis-bedrock` Lambda (Python 3.12, ap-south-1) calls Bedrock using its IAM role. n8n calls the Lambda via `POST /analyze` on API Gateway with an `x-api-key` header — no AWS signing in n8n at all. Lambda deployed via `scripts/deploy_lambda.py`.
+
+**Key gotchas discovered during implementation:**
+- n8n Code node sandbox blocks `require('https')` and `require('crypto')` by default → fixed by adding `NODE_FUNCTION_ALLOW_BUILTIN=https,crypto` to docker-compose
+- `process.env` is blocked in Code nodes even with `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` → use `$env.VAR_NAME` instead
+- n8n credential API only reliably creates `httpHeaderAuth` type → other types (httpBasicAuth, etc.) must be created manually in UI or worked around with env vars
 
 **What happened:**  
 n8n's HTTP Request node with AWS credentials derives the SigV4 service name from the URL hostname `bedrock-runtime.ap-south-1.amazonaws.com` → signs as `bedrock-runtime`. But AWS InvokeModel expects the signature service to be `bedrock` (the hostname has `-runtime`, the signing service does not). Error: `"Credential should be scoped to correct service: 'bedrock'"`.
 
-**Options:**
-
-**A. Code node with manual SigV4 signing** *(currently favoured)*
-- Store `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` as n8n Global Variables (encrypted)
-- Code node uses `crypto` (Node.js built-in) to sign the request manually with `service='bedrock'`
-- Uses `$vars.AWS_ACCESS_KEY_ID`, `$vars.AWS_SECRET_ACCESS_KEY` inside the Code node
-- **Pro:** No infrastructure change, credentials in n8n's encrypted store
-- **Con:** ~50 lines of SigV4 implementation in the Code node, harder to maintain
-
-**B. n8n LangChain Bedrock node (`LmChatAwsBedrock`)**
-- n8n 2.20.6 ships with a LangChain Bedrock node that handles signing correctly
-- Would need to restructure wf_case_analysis to use LangChain chain pattern
-- **Pro:** Proper native integration
-- **Con:** Larger refactor, LangChain chain pattern adds complexity
-
-**C. AWS Lambda proxy**
-- Create a Lambda function that receives the prompt and calls Bedrock
-- n8n calls Lambda via HTTP (no SigV4 needed for Lambda if IAM is set up right)
-- **Pro:** Clean separation, no n8n signing issues
-- **Con:** Extra AWS infrastructure to maintain
-
-**D. Upgrade n8n**
-- Check if newer n8n versions fixed the `bedrock-runtime` service name derivation
-- **Pro:** Clean fix, no workarounds
-- **Con:** May break other things, untested
-
-**Question for collaborators:** Which approach fits best with the production architecture? Does your AWS setup already have a Lambda we can route through?
+**Decision:** Option C (Lambda proxy) chosen over Option A (manual SigV4 Code node) because it separates AI logic from orchestration and is easier to maintain.
 
 ---
 
@@ -87,29 +66,17 @@ New webhook URLs added:
 
 ## 3. Razorpay Payment Links
 
-**Status:** Mocked — returns `https://pay.example.com/mock-link`  
-**Impact:** Payment link in SMS is a fake URL, cannot actually collect payment
+**Status:** ✅ Fixed — real payment links via Razorpay test mode  
+**Resolution:** Razorpay test API keys obtained (no KYC needed for test mode). `wf_bounce_detection` `Create Payment Link` node replaced with a Code node that calls `POST /v1/payment_links/` directly. Bounce alert SMS now contains a real `rzp.io/...` URL. Verified end-to-end — SMS received on phone with working payment link.
 
-**What happened:**  
-Razorpay test account requires PAN for KYC even in test mode. Skipped for now.
+**Key gotchas:**
+- n8n's httpBasicAuth credential type does not apply the Authorization header in HTTP Request nodes → used a Code node with `https` module and manual `Buffer.from(key+':'+secret).toString('base64')` instead
+- Razorpay requires unique `reference_id` per payment link → appended `Date.now()` timestamp to loan_id
+- `require('https')` requires `NODE_FUNCTION_ALLOW_BUILTIN=https` in docker-compose
+- `$env.RAZORPAY_KEY_ID` / `$env.RAZORPAY_KEY_SECRET` require those vars explicitly in docker-compose n8n env block
 
-**Options:**
-
-**A. Get a Razorpay test account with KYC**
-- Takes time but gives real test payment links
-- Test mode — no real money involved
-
-**B. Use a UPI deep link instead**
-- Generate a UPI intent link (`upi://pay?pa=...`) — no third-party needed
-- Simulates real payment behaviour in demo
-- **Con:** UPI links only work on mobile, not browser
-
-**C. Keep mock for POC demo**
-- Payment orchestration is demonstrated, actual payment is out of scope for POC
-- **Pro:** No action needed
-- **Con:** Demo audience sees a fake URL
-
-**Question for collaborators:** Is payment link generation in scope for the POC demo, or acceptable to leave mocked?
+**What was blocked:**  
+Razorpay test account was assumed to need PAN/KYC — in fact test mode API keys are available immediately after signup with no KYC required.
 
 ---
 
@@ -230,11 +197,11 @@ Deploy n8n on a real domain (EC2, ECS, etc.). Remove ngrok entirely. No variable
 
 | # | Issue | Current State | Effort to Fix | Priority |
 |---|---|---|---|---|
-| 1 | Bedrock SigV4 | ✅ Fixed (Lambda + API Gateway) | — | — |
-| 2 | Wait node bug | Two-exec handoff | Low-High (keep or upgrade n8n) | Medium |
-| 3 | Razorpay | Mocked | Low (KYC needed) | Low |
-| 4 | Field agent app | Silent fail | High (backend needed) | High |
-| 5 | Auto-chaining | Manual curls | Low | Medium |
-| 6 | Textract vs Rekognition | Rekognition | Low (endpoint change) | Low |
-| 7 | ngrok URL | $vars solution | None (prod: deploy) | Low |
-| 8 | Voice bot test | Untested real flow | Low (live call) | High |
+| 1 | Bedrock SigV4 | ✅ Fixed — Lambda proxy + API Gateway | — | — |
+| 2 | Wait node bug | ✅ Working — two-exec handoff | — | — |
+| 3 | Razorpay payment links | ✅ Fixed — real test mode links | — | — |
+| 4 | Field agent app | ⏳ Silent fail — no backend | High (backend needed) | High |
+| 5 | Auto-chaining | ⏳ 2 manual curl steps remain | Low (add Execute Workflow nodes) | Medium |
+| 6 | Textract vs Rekognition | ✅ Fixed — Rekognition in use | — | — |
+| 7 | ngrok URL | ✅ Working — $vars.WEBHOOK_URL | — (prod: deploy to real domain) | Low |
+| 8 | Voice bot (Sarvam AI) | ⏳ Integrated, untested E2E | Low (live test call) | High |
