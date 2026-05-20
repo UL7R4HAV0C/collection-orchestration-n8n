@@ -46,29 +46,32 @@
       }
     },
     {
-      "id": "b8c9d0e1-0008-0008-0008-000000000004",
-      "name": "Call AWS Bedrock Claude",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        940,
-        300
-      ],
+      "id": "b8c9d0e1-0008-0008-0008-000000000008",
+      "name": "Call Analysis Lambda",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 300],
       "parameters": {
-        "jsCode": "const https = require('https');\nconst crypto = require('crypto');\nconst input = $input.first().json;\nconst accessKey = process.env.AWS_ACCESS_KEY_ID;\nconst secretKey = process.env.AWS_SECRET_ACCESS_KEY;\nif (!accessKey || !secretKey) {\n  throw new Error('AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY not found in environment. Check docker-compose.yml.');\n}\nconst region = 'ap-south-1';\nconst service = 'bedrock';\nconst modelId = 'global.anthropic.claude-sonnet-4-6';\nconst host = 'bedrock-runtime.' + region + '.amazonaws.com';\nconst urlPath = '/model/' + modelId + '/invoke';\nconst requestBody = JSON.stringify({\n  anthropic_version: 'bedrock-2023-05-31',\n  max_tokens: 1024,\n  system: input.system_prompt,\n  messages: [{ role: 'user', content: input.user_prompt }]\n});\nfunction sha256hex(d) {\n  return crypto.createHash('sha256').update(d, 'utf8').digest('hex');\n}\nconst now = new Date();\nconst pad = n => String(n).padStart(2, '0');\nconst amzDate = now.getUTCFullYear() + pad(now.getUTCMonth()+1) + pad(now.getUTCDate()) + 'T' + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + 'Z';\nconst dateStamp = amzDate.slice(0, 8);\nconst NL = '\\n';\nconst payloadHash = sha256hex(requestBody);\nconst canonicalHeaders = 'content-type:application/json' + NL + 'host:' + host + NL + 'x-amz-date:' + amzDate + NL;\nconst signedHeaders = 'content-type;host;x-amz-date';\nconst canonicalRequest = 'POST' + NL + urlPath + NL + '' + NL + canonicalHeaders + signedHeaders + NL + payloadHash;\nconst credScope = dateStamp + '/' + region + '/' + service + '/aws4_request';\nconst stringToSign = 'AWS4-HMAC-SHA256' + NL + amzDate + NL + credScope + NL + sha256hex(canonicalRequest);\nconst kDate    = crypto.createHmac('sha256', Buffer.from('AWS4' + secretKey, 'utf8')).update(dateStamp).digest();\nconst kRegion  = crypto.createHmac('sha256', kDate).update(region).digest();\nconst kService = crypto.createHmac('sha256', kRegion).update(service).digest();\nconst kSigning = crypto.createHmac('sha256', kService).update('aws4_request').digest();\nconst sig = crypto.createHmac('sha256', kSigning).update(stringToSign).digest('hex');\nconst authHeader = 'AWS4-HMAC-SHA256 Credential=' + accessKey + '/' + credScope + ', SignedHeaders=' + signedHeaders + ', Signature=' + sig;\nconst response = await new Promise((resolve, reject) => {\n  const bodyBuf = Buffer.from(requestBody, 'utf8');\n  https.request({\n    hostname: host,\n    path: urlPath,\n    method: 'POST',\n    headers: {\n      'Content-Type': 'application/json',\n      'X-Amz-Date': amzDate,\n      'Authorization': authHeader,\n      'Content-Length': bodyBuf.length\n    }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => {\n      const raw = Buffer.concat(chunks).toString();\n      try { resolve(JSON.parse(raw)); } catch(e) { resolve({ error: raw }); }\n    });\n  }).on('error', reject).end(bodyBuf);\n});\nreturn [{ json: response }];"
-      }
-    },
-    {
-      "id": "b8c9d0e1-0008-0008-0008-000000000005",
-      "name": "Parse AI Response",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1170,
-        300
-      ],
-      "parameters": {
-        "jsCode": "const response = $input.first().json;\n\n// Handle both real Bedrock response (content array) and mock (content string)\nlet contentText = '{}';\nif (Array.isArray(response.content)) {\n  contentText = response.content[0]?.text || '{}';\n} else if (typeof response.content === 'string') {\n  try {\n    const arr = JSON.parse(response.content);\n    contentText = Array.isArray(arr) ? (arr[0]?.text || '{}') : response.content;\n  } catch(e) {\n    contentText = response.content;\n  }\n}\n\nlet parsed;\ntry { parsed = JSON.parse(contentText); }\ncatch (e) {\n  parsed = { resolution_path: 'NACH_REREGISTER', case_summary: contentText.substring(0, 200), tele_brief: 'Assist customer with NACH re-registration.', priority: 'MEDIUM' };\n}\n\nconst caseData = $('Get Full Case Thread').item.json;\nreturn [{ json: { loan_id: caseData.loan_id, ai_resolution_path: parsed.resolution_path || 'NACH_REREGISTER', ai_case_summary: parsed.case_summary || '', tele_brief: parsed.tele_brief || '' } }];"
+        "method": "POST",
+        "url": "={{ $vars.CASE_ANALYSIS_API_URL }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "bodyParameters": {
+          "parameters": [
+            {"name": "loan_id", "value": "={{ $json.loan_id }}"},
+            {"name": "system_prompt", "value": "={{ $json.system_prompt }}"},
+            {"name": "user_prompt", "value": "={{ $json.user_prompt }}"}
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_AFTER_SETUP",
+          "name": "Case Analysis API Key"
+        }
       }
     },
     {
@@ -147,25 +150,14 @@
       "main": [
         [
           {
-            "node": "Call AWS Bedrock Claude",
+            "node": "Call Analysis Lambda",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Call AWS Bedrock Claude": {
-      "main": [
-        [
-          {
-            "node": "Parse AI Response",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Parse AI Response": {
+    "Call Analysis Lambda": {
       "main": [
         [
           {
