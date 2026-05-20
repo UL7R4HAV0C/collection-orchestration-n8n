@@ -41,7 +41,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET next_cycle_nach_result = 'SUCCESS', case_status = 'CLOSED', case_closed_at = now(), risk_priority = 'NORMAL', delinquency_flag = false, updated_at = now() WHERE loan_id = '{{ $json.loan_id }}' AND case_status = 'NEXT_CYCLE'"
+        "query": "UPDATE case_state SET next_cycle_nach_result = 'SUCCESS', case_status = 'CLOSED', case_closed_at = now(), risk_priority = 'NORMAL', delinquency_flag = false, updated_at = now() WHERE loan_id = '{{ $json.loan_id }}' AND case_status IN ('NEXT_CYCLE', 'NACH_REREGISTERED')"
       },
       "credentials": {
         "postgres": {
@@ -127,7 +127,7 @@
         "operation": "send",
         "from": "=whatsapp:{{ $env.TWILIO_PHONE_NUMBER }}",
         "to": "=whatsapp:{{ $('Get Next Cycle Cases').first().json.customer_whatsapp }}",
-        "message": "=Hi {{ $('Get Next Cycle Cases').first().json.customer_name }}, your EMI of \u20b9{{ $('Get Next Cycle Cases').first().json.emi_amount }} will be auto-debited tomorrow from your {{ $('Get Next Cycle Cases').first().json.new_nach_bank }} account (****{{ $('Get Next Cycle Cases').first().json.new_nach_account_last4 }}). Need to pay manually? {{ $json.short_url }} \u2014 Collections Team"
+        "message": "=Hi {{ $('Get Next Cycle Cases').first().json.customer_name }}, your EMI of ₹{{ $('Get Next Cycle Cases').first().json.emi_amount }} will be auto-debited tomorrow from your {{ $('Get Next Cycle Cases').first().json.new_nach_bank }} account (****{{ $('Get Next Cycle Cases').first().json.new_nach_account_last4 }}). Need to pay manually? {{ $json.short_url }} — Collections Team"
       },
       "credentials": {
         "twilioApi": {
@@ -158,7 +158,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET case_status = 'NEXT_CYCLE', updated_at = now() WHERE loan_id = '{{ .loan_id }}'"
+        "query": "UPDATE case_state SET case_status = 'NEXT_CYCLE', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
       },
       "credentials": {
         "postgres": {

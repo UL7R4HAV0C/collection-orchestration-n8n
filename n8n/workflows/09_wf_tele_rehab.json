@@ -45,7 +45,7 @@
         "operation": "send",
         "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
         "to": "{{ $vars.SUPERVISOR_PHONE }}",
-        "message": "=[TELE TASK] Case {{ $json.loan_id }} \u2014 {{ $json.customer_name }}. Action: NACH Re-registration on alternate account. Brief: {{ $json.ai_case_summary }}. Customer: {{ $json.customer_phone }}. SLA: 48hrs. Submit mandate: {{ $vars.WEBHOOK_URL }}/webhook/emandate-submitted?loan_id={{ .loan_id }}&bank=ICICI&account_last4=4721&mandate_type=E-mandate"
+        "message": "=[TELE TASK] Case {{ $json.loan_id }} — {{ $json.customer_name }}. Action: NACH Re-registration on alternate account. Brief: {{ $json.ai_case_summary }}. Customer: {{ $json.customer_phone }}. SLA: 48hrs. Submit mandate: {{ $vars.WEBHOOK_URL }}/webhook/emandate-submitted?loan_id={{ .loan_id }}&bank=ICICI&account_last4=4721&mandate_type=E-mandate"
       },
       "credentials": {
         "twilioApi": {
@@ -66,7 +66,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET tele_caller_name = '{{ .query.tele_caller || 'Anjali' }}', new_nach_bank = '{{ .query.bank || 'ICICI' }}', new_nach_account_last4 = '{{ .query.account_last4 || '4721' }}', new_nach_mandate_type = '{{ .query.mandate_type || 'E-mandate (net banking)' }}', new_nach_status = 'SUBMITTED', case_status = 'NACH_REREGISTERED', updated_at = now() WHERE loan_id = '{{ .query.loan_id }}'"
+        "query": "UPDATE case_state SET tele_caller_name = '{{ $json.query.tele_caller || 'Anjali' }}', new_nach_bank = '{{ $json.query.bank || 'ICICI' }}', new_nach_account_last4 = '{{ $json.query.account_last4 || '4721' }}', new_nach_mandate_type = 'E-mandate (net banking)', new_nach_status = 'SUBMITTED', case_status = 'NACH_REREGISTERED', updated_at = now() WHERE loan_id = '{{ $json.query.loan_id }}'"
       },
       "credentials": {
         "postgres": {
