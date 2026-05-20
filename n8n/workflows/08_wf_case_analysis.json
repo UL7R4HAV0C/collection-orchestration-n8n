@@ -50,7 +50,10 @@
       "name": "Call Analysis Lambda",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [940, 300],
+      "position": [
+        940,
+        300
+      ],
       "parameters": {
         "method": "POST",
         "url": "={{ $vars.CASE_ANALYSIS_API_URL }}",
@@ -60,9 +63,18 @@
         "contentType": "json",
         "bodyParameters": {
           "parameters": [
-            {"name": "loan_id", "value": "={{ $json.loan_id }}"},
-            {"name": "system_prompt", "value": "={{ $json.system_prompt }}"},
-            {"name": "user_prompt", "value": "={{ $json.user_prompt }}"}
+            {
+              "name": "loan_id",
+              "value": "={{ $json.loan_id }}"
+            },
+            {
+              "name": "system_prompt",
+              "value": "={{ $json.system_prompt }}"
+            },
+            {
+              "name": "user_prompt",
+              "value": "={{ $json.user_prompt }}"
+            }
           ]
         },
         "options": {}
