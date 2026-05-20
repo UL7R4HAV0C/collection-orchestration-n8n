@@ -109,7 +109,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET field_status = 'COLLECTED', case_status = 'COLLECTED', field_collected_at = now(), field_receipt_number = '{{ .receipt_number }}', updated_at = now() WHERE loan_id = '{{ .item.json.loan_id }}'"
+        "query": "UPDATE case_state SET field_status = 'COLLECTED', case_status = 'COLLECTED', field_collected_at = now(), field_receipt_number = '{{ $json.receipt_number }}', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
       },
       "credentials": {
         "postgres": {
@@ -130,8 +130,8 @@
       "parameters": {
         "operation": "send",
         "from": "=whatsapp:{{ $env.TWILIO_PHONE_NUMBER }}",
-        "to": "=whatsapp:{{ .item.json.customer_whatsapp }}",
-        "message": "=Payment of \u20b9{{ .item.json.emi_amount }} received by our representative {{ .item.json.field_agent_name }}. Receipt no: #{{ .receipt_number }}. Thank you, {{ .item.json.customer_name }}."
+        "to": "=whatsapp:{{ $('Get Case for Collection').item.json.customer_whatsapp }}",
+        "message": "=Payment of ₹{{ $('Get Case for Collection').item.json.emi_amount }} received by our representative {{ $('Get Case for Collection').item.json.field_agent_name }}. Receipt no: #{{ $('Generate Receipt').item.json.receipt_number }}. Thank you, {{ $('Get Case for Collection').item.json.customer_name }}."
       },
       "credentials": {
         "twilioApi": {
@@ -163,7 +163,7 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "loan_id": "={{ $('Get Case Details').item.json.loan_id }}"
+            "loan_id": "={{ $('Get Case for Collection').item.json.loan_id }}"
           }
         }
       },
@@ -215,7 +215,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT loan_id, customer_name, customer_whatsapp, emi_amount, field_agent_name FROM case_state WHERE loan_id = '{{ .query.loan_id }}' LIMIT 1"
+        "query": "SELECT loan_id, customer_name, customer_whatsapp, emi_amount, field_agent_name FROM case_state WHERE loan_id = '{{ $json.query.loan_id }}' LIMIT 1"
       },
       "credentials": {
         "postgres": {

@@ -4,7 +4,7 @@
     {
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
-      "Resource": "arn:aws:bedrock:ap-south-1::foundation-model/*"
+      "Resource": "*"
     }
   ]
 }

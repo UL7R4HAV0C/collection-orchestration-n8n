@@ -34,19 +34,25 @@ def lambda_handler(event, context):
         response_body = json.loads(raw['body'].read())
         content_text = response_body['content'][0]['text']
 
+        # Strip markdown code fences if Claude wrapped the JSON
+        clean = content_text.strip()
+        if clean.startswith('```'):
+            clean = clean.split('\n', 1)[-1]  # remove ```json line
+            clean = clean.rsplit('```', 1)[0].strip()  # remove closing ```
+
         try:
-            parsed = json.loads(content_text)
+            parsed = json.loads(clean)
             if not isinstance(parsed, dict):
                 parsed = {
                     'resolution_path': 'NACH_REREGISTER',
-                    'case_summary': content_text[:200],
+                    'case_summary': clean[:200],
                     'tele_brief': 'Assist customer with NACH re-registration.',
                     'priority': 'MEDIUM'
                 }
         except json.JSONDecodeError:
             parsed = {
                 'resolution_path': 'NACH_REREGISTER',
-                'case_summary': content_text[:200],
+                'case_summary': clean[:200],
                 'tele_brief': 'Assist customer with NACH re-registration.',
                 'priority': 'MEDIUM'
             }
