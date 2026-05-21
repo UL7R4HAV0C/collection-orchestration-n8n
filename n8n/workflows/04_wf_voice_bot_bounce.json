@@ -74,6 +74,18 @@
             {
               "name": "Record",
               "value": "true"
+            },
+            {
+              "name": "RecordingStatusCallback",
+              "value": "={{ $vars.WEBHOOK_URL }}/webhook/voice-outcome?loan_id={{ $json.loan_id }}"
+            },
+            {
+              "name": "RecordingStatusCallbackMethod",
+              "value": "POST"
+            },
+            {
+              "name": "RecordingStatusCallbackEvent",
+              "value": "completed"
             }
           ]
         },
@@ -107,6 +119,36 @@
       }
     },
     {
+      "id": "d4e5f6a7-0004-0004-0004-000000000032",
+      "name": "Recording Done Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 900],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "twiml/recording-done",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "d4e5f6a7-0004-0004-0004-000000000033",
+      "name": "Hangup TwiML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [480, 900],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Hangup/></Response>",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [{"name": "Content-Type", "value": "application/xml"}]
+          }
+        }
+      }
+    },
+    {
       "id": "d4e5f6a7-0004-0004-0004-000000000005",
       "name": "TwiML Bounce Discovery",
       "type": "n8n-nodes-base.webhook",
@@ -132,7 +174,7 @@
         420
       ],
       "parameters": {
-        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\nconst loanId = ($json.query && $json.query.loan_id) || '';\n\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your EMI could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\" action=\"' + webhookUrl + '/webhook/voice-outcome?loan_id=' + loanId + '\" method=\"POST\" />' +\n  '<Say voice=\"alice\" language=\"en-IN\">Thank you for letting us know. We will follow up shortly.</Say>' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
+        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\n\n// action fires immediately when recording ends (before recording is available for download).\n// We just hang up here. RecordingStatusCallback (set on the call) fires when recording\n// is fully processed and downloadable — that's what triggers voice-outcome.\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your EMI could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\" action=\"' + webhookUrl + '/webhook/twiml/recording-done\" method=\"POST\" />' +\n  '<Say voice=\"alice\" language=\"en-IN\">Thank you for letting us know. We will follow up shortly.</Say>' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
       }
     },
     {
@@ -597,6 +639,17 @@
         [
           {
             "node": "Send Alternate Payment SMS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recording Done Webhook": {
+      "main": [
+        [
+          {
+            "node": "Hangup TwiML",
             "type": "main",
             "index": 0
           }
