@@ -1,16 +1,14 @@
 """
 deploy_lambda.py
 
-One-shot boto3 script: creates IAM role, Lambda, API Gateway REST API,
-usage plan, and API key for the Bedrock case analysis proxy.
+One-shot boto3 script: creates IAM role, Lambda, API Gateway, Bedrock prompt,
+and wires the prompt ARN into the Lambda env vars.
 
 Run from repo root:
   PowerShell: python scripts/deploy_lambda.py
 
-Reads IAM policies from lambda/case_analysis/config/iam/
-Prints CASE_ANALYSIS_API_URL and CASE_ANALYSIS_API_KEY at the end.
-Add them to .env, set CASE_ANALYSIS_API_URL in n8n Settings -> Variables,
-then run: python scripts/setup_n8n.py
+Outputs CASE_ANALYSIS_API_URL, CASE_ANALYSIS_API_KEY, BEDROCK_PROMPT_ARN.
+Add them to .env, then run: python scripts/setup_n8n.py
 """
 
 import boto3
@@ -21,16 +19,17 @@ import time
 import zipfile
 import io
 
-LAMBDA_NAME = 'case-analysis-bedrock'
-ROLE_NAME = 'case-analysis-bedrock-role'
-API_NAME = 'collections-api'
-STAGE_NAME = 'prod'
+LAMBDA_NAME   = 'case-analysis-bedrock'
+ROLE_NAME     = 'case-analysis-bedrock-role'
+API_NAME      = 'collections-api'
+STAGE_NAME    = 'prod'
+PROMPT_NAME   = 'collections-case-analysis'
 
-REPO_ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
-LAMBDA_DIR = os.path.join(REPO_ROOT, 'lambda', 'case_analysis')
-CONFIG_IAM = os.path.join(LAMBDA_DIR, 'config', 'iam')
+REPO_ROOT   = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
+LAMBDA_DIR  = os.path.join(REPO_ROOT, 'lambda', 'case_analysis')
+CONFIG_IAM  = os.path.join(LAMBDA_DIR, 'config', 'iam')
 HANDLER_PATH = os.path.join(LAMBDA_DIR, 'handler.py')
-PROMPT_PATH = os.path.join(LAMBDA_DIR, 'config', 'prompts', 'case-analysis-prompt.json')
+PROMPT_PATH  = os.path.join(LAMBDA_DIR, 'config', 'prompts', 'case-analysis-prompt.json')
 
 
 def load_env():
@@ -58,51 +57,53 @@ def zip_handler():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
         zf.write(HANDLER_PATH, 'handler.py')
-        zf.write(PROMPT_PATH, 'config/prompts/case-analysis-prompt.json')
     buf.seek(0)
     return buf.read()
 
 
-def get_or_create_role(iam, region):
+# ── IAM ──────────────────────────────────────────────────────────────────────
+
+def ensure_role(iam):
+    bedrock_policy = load_json(os.path.join(CONFIG_IAM, 'bedrock_invoke_policy.json'))
+
     try:
         role = iam.get_role(RoleName=ROLE_NAME)
+        role_arn = role['Role']['Arn']
         print(f'  + IAM role exists: {ROLE_NAME}')
-        return role['Role']['Arn']
     except iam.exceptions.NoSuchEntityException:
-        pass
+        trust_policy = load_json(os.path.join(CONFIG_IAM, 'trust_policy.json'))
+        role = iam.create_role(
+            RoleName=ROLE_NAME,
+            AssumeRolePolicyDocument=json.dumps(trust_policy),
+            Description='Lambda role for Bedrock case analysis'
+        )
+        role_arn = role['Role']['Arn']
+        iam.attach_role_policy(
+            RoleName=ROLE_NAME,
+            PolicyArn='arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+        )
+        print(f'  + IAM role created: {ROLE_NAME}')
+        print('  Waiting 15s for IAM propagation...')
+        time.sleep(15)
 
-    trust_policy = load_json(os.path.join(CONFIG_IAM, 'trust_policy.json'))
-    bedrock_policy = load_json(os.path.join(CONFIG_IAM, 'bedrock_invoke_policy.json'))
-    # Resource must be "*" — global inference profiles (e.g. global.anthropic.claude-sonnet-4-6)
-    # are not foundation-model ARNs and won't match a scoped resource ARN.
-    bedrock_policy['Statement'][0]['Resource'] = '*'
-
-    role = iam.create_role(
-        RoleName=ROLE_NAME,
-        AssumeRolePolicyDocument=json.dumps(trust_policy),
-        Description='Lambda role for Bedrock case analysis'
-    )
-    role_arn = role['Role']['Arn']
-
-    iam.attach_role_policy(
-        RoleName=ROLE_NAME,
-        PolicyArn='arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
-    )
+    # Always re-apply inline policy so new actions (e.g. GetPrompt) are picked up
     iam.put_role_policy(
         RoleName=ROLE_NAME,
         PolicyName='bedrock-invoke',
         PolicyDocument=json.dumps(bedrock_policy)
     )
-    print(f'  + IAM role created: {ROLE_NAME}')
-    print('  Waiting 15s for IAM propagation...')
-    time.sleep(15)
+    print('  + IAM inline policy applied (bedrock-invoke)')
     return role_arn
 
+
+# ── Lambda ────────────────────────────────────────────────────────────────────
 
 def deploy_lambda(lam, role_arn, zip_bytes):
     try:
         lam.get_function(FunctionName=LAMBDA_NAME)
         lam.update_function_code(FunctionName=LAMBDA_NAME, ZipFile=zip_bytes)
+        # Wait for code update before touching env vars
+        lam.get_waiter('function_updated').wait(FunctionName=LAMBDA_NAME)
         fn = lam.get_function_configuration(FunctionName=LAMBDA_NAME)
         print(f'  + Lambda updated: {LAMBDA_NAME}')
         return fn['FunctionArn']
@@ -119,9 +120,59 @@ def deploy_lambda(lam, role_arn, zip_bytes):
         MemorySize=256,
         Description='Bedrock case analysis proxy for n8n collections workflow'
     )
+    lam.get_waiter('function_active').wait(FunctionName=LAMBDA_NAME)
     print(f'  + Lambda created: {LAMBDA_NAME}')
     return resp['FunctionArn']
 
+
+def update_lambda_env(lam, prompt_arn):
+    fn = lam.get_function_configuration(FunctionName=LAMBDA_NAME)
+    env_vars = fn.get('Environment', {}).get('Variables', {})
+    env_vars['BEDROCK_PROMPT_ARN'] = prompt_arn
+    # BEDROCK_PROMPT_VERSION is intentionally omitted — defaults to DRAFT in handler.
+    # To pin a version for rollback, set it manually in the Lambda console or
+    # add BEDROCK_PROMPT_VERSION=<number> here and redeploy.
+    lam.update_function_configuration(
+        FunctionName=LAMBDA_NAME,
+        Environment={'Variables': env_vars}
+    )
+    lam.get_waiter('function_updated').wait(FunctionName=LAMBDA_NAME)
+    print(f'  + Lambda env var set: BEDROCK_PROMPT_ARN')
+
+
+# ── Bedrock Prompt Management ─────────────────────────────────────────────────
+
+def deploy_bedrock_prompt(agent):
+    prompt_config = load_json(PROMPT_PATH)
+    variants = prompt_config['variants']
+
+    prompts = agent.list_prompts().get('promptSummaries', [])
+    existing = next((p for p in prompts if p['name'] == PROMPT_NAME), None)
+
+    if existing:
+        prompt_id  = existing['id']
+        prompt_arn = existing['arn']
+        agent.update_prompt(
+            promptIdentifier=prompt_id,
+            name=PROMPT_NAME,
+            variants=variants
+        )
+        print(f'  + Bedrock prompt updated: {PROMPT_NAME} (id={prompt_id})')
+    else:
+        resp = agent.create_prompt(name=PROMPT_NAME, variants=variants)
+        prompt_id  = resp['id']
+        prompt_arn = resp['arn']
+        print(f'  + Bedrock prompt created: {PROMPT_NAME} (id={prompt_id})')
+
+    # Snapshot current DRAFT as an immutable numbered version for rollback
+    v_resp  = agent.create_prompt_version(promptIdentifier=prompt_id)
+    version = v_resp['version']
+    print(f'  + Prompt version v{version} created (DRAFT is live; pin to v{version} for rollback)')
+
+    return prompt_arn, version
+
+
+# ── API Gateway ───────────────────────────────────────────────────────────────
 
 def setup_api_gateway(apigw, lam, account_id, lambda_arn, region):
     apis = apigw.get_rest_apis()['items']
@@ -140,7 +191,7 @@ def setup_api_gateway(apigw, lam, account_id, lambda_arn, region):
         print(f'  + API Gateway created: {API_NAME} (id={api_id})')
 
     resources = apigw.get_resources(restApiId=api_id)['items']
-    root = next(r for r in resources if r['path'] == '/')
+    root    = next(r for r in resources if r['path'] == '/')
     analyze = next((r for r in resources if r.get('pathPart') == 'analyze'), None)
 
     if not analyze:
@@ -184,7 +235,7 @@ def setup_api_gateway(apigw, lam, account_id, lambda_arn, region):
     print(f'  + Deployed to stage: {STAGE_NAME}')
 
     plans = apigw.get_usage_plans()['items']
-    plan = next((p for p in plans if p['name'] == 'collections-plan'), None)
+    plan  = next((p for p in plans if p['name'] == 'collections-plan'), None)
     if not plan:
         plan = apigw.create_usage_plan(
             name='collections-plan',
@@ -195,7 +246,7 @@ def setup_api_gateway(apigw, lam, account_id, lambda_arn, region):
         print('  + Usage plan exists')
 
     keys = apigw.get_api_keys(includeValues=True)['items']
-    key = next((k for k in keys if k['name'] == 'collections-key'), None)
+    key  = next((k for k in keys if k['name'] == 'collections-key'), None)
     if not key:
         key = apigw.create_api_key(name='collections-key', enabled=True)
         apigw.create_usage_plan_key(
@@ -210,24 +261,27 @@ def setup_api_gateway(apigw, lam, account_id, lambda_arn, region):
     return api_url, key_detail['value']
 
 
+# ── Main ──────────────────────────────────────────────────────────────────────
+
 def main():
-    env = load_env()
+    env        = load_env()
     account_id = env.get('AWS_ACCOUNT_ID', '')
-    region = env.get('REGION', 'ap-south-1')
+    region     = env.get('REGION', 'ap-south-1')
 
     session = boto3.Session(
         aws_access_key_id=env['AWS_ACCESS_KEY_ID'],
         aws_secret_access_key=env['AWS_SECRET_ACCESS_KEY'],
         region_name=region
     )
-    iam = session.client('iam')
-    lam = session.client('lambda', region_name=region)
-    apigw = session.client('apigateway', region_name=region)
+    iam   = session.client('iam')
+    lam   = session.client('lambda',        region_name=region)
+    apigw = session.client('apigateway',    region_name=region)
+    agent = session.client('bedrock-agent', region_name=region)
 
     print('-' * 50)
     print('Step 1: IAM Role')
     print('-' * 50)
-    role_arn = get_or_create_role(iam, region)
+    role_arn = ensure_role(iam)
 
     print()
     print('-' * 50)
@@ -243,10 +297,26 @@ def main():
 
     print()
     print('-' * 50)
+    print('Step 4: Bedrock Prompt Management')
+    print('-' * 50)
+    prompt_arn, version = deploy_bedrock_prompt(agent)
+
+    print()
+    print('-' * 50)
+    print('Step 5: Wire Prompt ARN into Lambda env vars')
+    print('-' * 50)
+    update_lambda_env(lam, prompt_arn)
+
+    print()
+    print('-' * 50)
     print('Done! Add these to .env:')
     print('-' * 50)
     print(f'CASE_ANALYSIS_API_URL={api_url}')
     print(f'CASE_ANALYSIS_API_KEY={api_key_value}')
+    print(f'BEDROCK_PROMPT_ARN={prompt_arn}')
+    print()
+    print(f'Prompt is live at DRAFT. Rollback: set BEDROCK_PROMPT_VERSION={version}')
+    print('(or any earlier version number) as a Lambda env var and redeploy.')
     print()
     print('Then:')
     print('  1. Set CASE_ANALYSIS_API_URL in n8n Settings -> Variables')

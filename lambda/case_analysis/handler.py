@@ -5,24 +5,32 @@ import boto3
 MODEL_ID = 'global.anthropic.claude-sonnet-4-6'
 REGION = 'ap-south-1'
 
-_client = boto3.client('bedrock-runtime', region_name=REGION)
-
-# Load prompt template once at cold start — /var/task/config/prompts/...
-_PROMPT_PATH = os.path.join(
-    os.path.dirname(__file__), 'config', 'prompts', 'case-analysis-prompt.json'
-)
-with open(_PROMPT_PATH, encoding='utf-8') as _f:
-    _template_text = (
-        json.load(_f)['variants'][0]['templateConfiguration']['text']['text']
-    )
-
-# Split at ## Case Data: everything above = system prompt, below = user message template
-_SPLIT = '## Case Data'
-_split_idx = _template_text.index(_SPLIT)
-_SYSTEM_PROMPT = _template_text[:_split_idx].strip()
-_USER_TEMPLATE = _template_text[_split_idx:].strip()
+_bedrock = boto3.client('bedrock-runtime', region_name=REGION)
+_agent = boto3.client('bedrock-agent', region_name=REGION)
 
 REQUIRED_FIELDS = ['loan_id', 'customer_name', 'nach_return_code']
+_SPLIT = '## Case Data'
+
+# BEDROCK_PROMPT_VERSION defaults to DRAFT (latest editable).
+# Set to a number e.g. "1" in Lambda env vars to pin a stable version for rollback.
+_PROMPT_ARN = os.environ['BEDROCK_PROMPT_ARN']
+_PROMPT_VERSION = os.environ.get('BEDROCK_PROMPT_VERSION', 'DRAFT')
+
+
+def _load_prompt():
+    resp = _agent.get_prompt(
+        promptIdentifier=_PROMPT_ARN,
+        promptVersion=_PROMPT_VERSION
+    )
+    text = resp['variants'][0]['templateConfiguration']['text']['text']
+    idx = text.index(_SPLIT)
+    return text[:idx].strip(), text[idx:].strip()
+
+
+# Fetch at cold start — cached for the lifetime of this Lambda container.
+# To pick up a DRAFT change without a code deploy, force a cold start by
+# updating any Lambda env var (e.g. bump a CACHE_BUST value).
+_SYSTEM_PROMPT, _USER_TEMPLATE = _load_prompt()
 
 
 def _fill(template, data):
@@ -46,19 +54,14 @@ def lambda_handler(event, context):
     user_message = _fill(_USER_TEMPLATE, body)
 
     try:
-        raw = _client.invoke_model(
+        resp = _bedrock.converse(
             modelId=MODEL_ID,
-            body=json.dumps({
-                'anthropic_version': 'bedrock-2023-05-31',
-                'max_tokens': 1024,
-                'system': _SYSTEM_PROMPT,
-                'messages': [{'role': 'user', 'content': user_message}]
-            }),
-            contentType='application/json',
-            accept='application/json'
+            system=[{'text': _SYSTEM_PROMPT}],
+            messages=[{'role': 'user', 'content': [{'text': user_message}]}],
+            inferenceConfig={'maxTokens': 1024}
         )
 
-        content_text = json.loads(raw['body'].read())['content'][0]['text']
+        content_text = resp['output']['message']['content'][0]['text']
 
         clean = content_text.strip()
         if clean.startswith('```'):

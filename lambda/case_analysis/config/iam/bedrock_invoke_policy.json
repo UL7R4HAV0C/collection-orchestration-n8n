@@ -3,7 +3,11 @@
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": "bedrock:InvokeModel",
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:Converse",
+        "bedrock:GetPrompt"
+      ],
       "Resource": "*"
     }
   ]
