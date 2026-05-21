@@ -486,6 +486,11 @@
         "bodyParameters": {
           "parameters": [
             {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "value": "file"
+            },
+            {
               "name": "model",
               "value": "saaras:v3"
             },
@@ -499,8 +504,6 @@
             }
           ]
         },
-        "sendBinaryData": true,
-        "binaryPropertyName": "file",
         "options": {}
       },
       "credentials": {
