@@ -23,13 +23,15 @@ LAMBDA_NAME   = 'case-analysis-bedrock'
 ROLE_NAME     = 'case-analysis-bedrock-role'
 API_NAME      = 'collections-api'
 STAGE_NAME    = 'prod'
-PROMPT_NAME   = 'collections-case-analysis'
+PROMPT_NAME_CASE  = 'collections-case-analysis'
+PROMPT_NAME_VOICE = 'collections-voice-analysis'
 
-REPO_ROOT   = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
-LAMBDA_DIR  = os.path.join(REPO_ROOT, 'lambda', 'case_analysis')
-CONFIG_IAM  = os.path.join(LAMBDA_DIR, 'config', 'iam')
+REPO_ROOT    = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
+LAMBDA_DIR   = os.path.join(REPO_ROOT, 'lambda', 'case_analysis')
+CONFIG_IAM   = os.path.join(LAMBDA_DIR, 'config', 'iam')
 HANDLER_PATH = os.path.join(LAMBDA_DIR, 'handler.py')
-PROMPT_PATH  = os.path.join(LAMBDA_DIR, 'config', 'prompts', 'case-analysis-prompt.json')
+PROMPT_PATH_CASE  = os.path.join(LAMBDA_DIR, 'config', 'prompts', 'case-analysis-prompt.json')
+PROMPT_PATH_VOICE = os.path.join(LAMBDA_DIR, 'config', 'prompts', 'voice-analysis-prompt.json')
 
 
 def load_env():
@@ -125,51 +127,56 @@ def deploy_lambda(lam, role_arn, zip_bytes):
     return resp['FunctionArn']
 
 
-def update_lambda_env(lam, prompt_arn):
+def update_lambda_env(lam, env, case_prompt_arn, voice_prompt_arn):
     fn = lam.get_function_configuration(FunctionName=LAMBDA_NAME)
     env_vars = fn.get('Environment', {}).get('Variables', {})
-    env_vars['BEDROCK_PROMPT_ARN'] = prompt_arn
-    # BEDROCK_PROMPT_VERSION is intentionally omitted — defaults to DRAFT in handler.
-    # To pin a version for rollback, set it manually in the Lambda console or
-    # add BEDROCK_PROMPT_VERSION=<number> here and redeploy.
+
+    env_vars['BEDROCK_PROMPT_ARN']      = case_prompt_arn
+    env_vars['VOICE_ANALYSIS_PROMPT_ARN'] = voice_prompt_arn
+    env_vars['S3_BUCKET']               = env.get('S3_BUCKET', '')
+    env_vars['TWILIO_ACCOUNT_SID']      = env.get('TWILIO_ACCOUNT_SID', '')
+    env_vars['TWILIO_AUTH_TOKEN']       = env.get('TWILIO_AUTH_TOKEN', '')
+    # *_VERSION vars omitted — default to DRAFT. Set manually in Lambda console to pin.
+
     lam.update_function_configuration(
         FunctionName=LAMBDA_NAME,
         Environment={'Variables': env_vars}
     )
     lam.get_waiter('function_updated').wait(FunctionName=LAMBDA_NAME)
-    print(f'  + Lambda env var set: BEDROCK_PROMPT_ARN')
+    print(f'  + Lambda env vars set: BEDROCK_PROMPT_ARN, VOICE_ANALYSIS_PROMPT_ARN, S3_BUCKET, TWILIO creds')
 
 
 # ── Bedrock Prompt Management ─────────────────────────────────────────────────
 
-def deploy_bedrock_prompt(agent):
-    prompt_config = load_json(PROMPT_PATH)
+def _upsert_prompt(agent, name, prompt_path):
+    """Create or update a single Bedrock prompt. Returns (arn, version)."""
+    prompt_config = load_json(prompt_path)
     variants = prompt_config['variants']
 
     prompts = agent.list_prompts().get('promptSummaries', [])
-    existing = next((p for p in prompts if p['name'] == PROMPT_NAME), None)
+    existing = next((p for p in prompts if p['name'] == name), None)
 
     if existing:
         prompt_id  = existing['id']
         prompt_arn = existing['arn']
-        agent.update_prompt(
-            promptIdentifier=prompt_id,
-            name=PROMPT_NAME,
-            variants=variants
-        )
-        print(f'  + Bedrock prompt updated: {PROMPT_NAME} (id={prompt_id})')
+        agent.update_prompt(promptIdentifier=prompt_id, name=name, variants=variants)
+        print(f'  + Bedrock prompt updated: {name} (id={prompt_id})')
     else:
-        resp = agent.create_prompt(name=PROMPT_NAME, variants=variants)
+        resp = agent.create_prompt(name=name, variants=variants)
         prompt_id  = resp['id']
         prompt_arn = resp['arn']
-        print(f'  + Bedrock prompt created: {PROMPT_NAME} (id={prompt_id})')
+        print(f'  + Bedrock prompt created: {name} (id={prompt_id})')
 
-    # Snapshot current DRAFT as an immutable numbered version for rollback
     v_resp  = agent.create_prompt_version(promptIdentifier=prompt_id)
     version = v_resp['version']
-    print(f'  + Prompt version v{version} created (DRAFT is live; pin to v{version} for rollback)')
-
+    print(f'  + Version v{version} created (DRAFT is live; pin to v{version} for rollback)')
     return prompt_arn, version
+
+
+def deploy_bedrock_prompts(agent):
+    case_arn,  case_ver  = _upsert_prompt(agent, PROMPT_NAME_CASE,  PROMPT_PATH_CASE)
+    voice_arn, voice_ver = _upsert_prompt(agent, PROMPT_NAME_VOICE, PROMPT_PATH_VOICE)
+    return case_arn, case_ver, voice_arn, voice_ver
 
 
 # ── API Gateway ───────────────────────────────────────────────────────────────
@@ -299,24 +306,25 @@ def main():
     print('-' * 50)
     print('Step 4: Bedrock Prompt Management')
     print('-' * 50)
-    prompt_arn, version = deploy_bedrock_prompt(agent)
+    case_arn, case_ver, voice_arn, voice_ver = deploy_bedrock_prompts(agent)
 
     print()
     print('-' * 50)
-    print('Step 5: Wire Prompt ARN into Lambda env vars')
+    print('Step 5: Wire env vars into Lambda')
     print('-' * 50)
-    update_lambda_env(lam, prompt_arn)
+    update_lambda_env(lam, env, case_arn, voice_arn)
 
     print()
     print('-' * 50)
-    print('Done! Add these to .env:')
+    print('Done! Add / update these in .env:')
     print('-' * 50)
     print(f'CASE_ANALYSIS_API_URL={api_url}')
     print(f'CASE_ANALYSIS_API_KEY={api_key_value}')
-    print(f'BEDROCK_PROMPT_ARN={prompt_arn}')
+    print(f'BEDROCK_PROMPT_ARN={case_arn}')
+    print(f'VOICE_ANALYSIS_PROMPT_ARN={voice_arn}')
     print()
-    print(f'Prompt is live at DRAFT. Rollback: set BEDROCK_PROMPT_VERSION={version}')
-    print('(or any earlier version number) as a Lambda env var and redeploy.')
+    print(f'Rollback case analysis:  set BEDROCK_PROMPT_VERSION={case_ver} in Lambda env vars')
+    print(f'Rollback voice analysis: set VOICE_PROMPT_VERSION={voice_ver} in Lambda env vars')
     print()
     print('Then:')
     print('  1. Set CASE_ANALYSIS_API_URL in n8n Settings -> Variables')

@@ -1,37 +1,56 @@
 import json
 import os
+import base64
+import urllib.request
+from datetime import datetime
+
 import boto3
 
 MODEL_ID = 'global.anthropic.claude-sonnet-4-6'
-REGION = 'ap-south-1'
+REGION   = 'ap-south-1'
+S3_BUCKET = os.environ.get('S3_BUCKET', '')
 
 _bedrock = boto3.client('bedrock-runtime', region_name=REGION)
-_agent = boto3.client('bedrock-agent', region_name=REGION)
+_agent   = boto3.client('bedrock-agent',   region_name=REGION)
+_s3      = boto3.client('s3', region_name=REGION)
 
-REQUIRED_FIELDS = ['loan_id', 'customer_name', 'nach_return_code']
-_SPLIT = '## Case Data'
+# BEDROCK_PROMPT_VERSION / VOICE_PROMPT_VERSION default to DRAFT.
+# Set to a version number (e.g. "1") in Lambda env vars to pin for rollback.
 
-# BEDROCK_PROMPT_VERSION defaults to DRAFT (latest editable).
-# Set to a number e.g. "1" in Lambda env vars to pin a stable version for rollback.
-_PROMPT_ARN = os.environ['BEDROCK_PROMPT_ARN']
-_PROMPT_VERSION = os.environ.get('BEDROCK_PROMPT_VERSION', 'DRAFT')
+_PROMPTS = {}  # prompt_name → (system_prompt, user_template)
 
 
-def _load_prompt():
-    resp = _agent.get_prompt(
-        promptIdentifier=_PROMPT_ARN,
-        promptVersion=_PROMPT_VERSION
-    )
+def _fetch_prompt(arn_env_key, version_env_key):
+    arn = os.environ.get(arn_env_key)
+    if not arn:
+        return None
+    version = os.environ.get(version_env_key, 'DRAFT')
+    resp = _agent.get_prompt(promptIdentifier=arn, promptVersion=version)
     text = resp['variants'][0]['templateConfiguration']['text']['text']
-    idx = text.index(_SPLIT)
-    return text[:idx].strip(), text[idx:].strip()
+    # Split at the input section marker — prompts use either heading
+    for marker in ('## Input', '## Case Data'):
+        if marker in text:
+            idx = text.index(marker)
+            return text[:idx].strip(), text[idx:].strip()
+    return text.strip(), ''
 
 
-# Fetch at cold start — cached for the lifetime of this Lambda container.
-# To pick up a DRAFT change without a code deploy, force a cold start by
-# updating any Lambda env var (e.g. bump a CACHE_BUST value).
-_SYSTEM_PROMPT, _USER_TEMPLATE = _load_prompt()
+def _load_prompts():
+    case = _fetch_prompt('BEDROCK_PROMPT_ARN', 'BEDROCK_PROMPT_VERSION')
+    if case:
+        _PROMPTS['case_analysis'] = case
 
+    voice = _fetch_prompt('VOICE_ANALYSIS_PROMPT_ARN', 'VOICE_PROMPT_VERSION')
+    if voice:
+        _PROMPTS['voice_analysis'] = voice
+
+
+# Fetch at cold start — cached for the container lifetime.
+# To pick up a DRAFT change: update any Lambda env var to force a cold start.
+_load_prompts()
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _fill(template, data):
     for key, value in data.items():
@@ -39,55 +58,133 @@ def _fill(template, data):
     return template
 
 
+def _call_claude(system_prompt, user_message):
+    resp = _bedrock.converse(
+        modelId=MODEL_ID,
+        system=[{'text': system_prompt}],
+        messages=[{'role': 'user', 'content': [{'text': user_message}]}],
+        inferenceConfig={'maxTokens': 1024}
+    )
+    text = resp['output']['message']['content'][0]['text'].strip()
+    if text.startswith('```'):
+        text = text.split('\n', 1)[-1]
+        text = text.rsplit('```', 1)[0].strip()
+    try:
+        parsed = json.loads(text)
+        if not isinstance(parsed, dict):
+            raise ValueError('not a dict')
+        return parsed
+    except (json.JSONDecodeError, ValueError):
+        return None, text  # raw fallback
+
+
+def _upload_recording_to_s3(recording_url, loan_id):
+    """Download recording from Twilio and upload to S3. Returns s3:// URL or None."""
+    if not recording_url or recording_url == 'mock' or not S3_BUCKET:
+        return None
+
+    account_sid = os.environ.get('TWILIO_ACCOUNT_SID', '')
+    auth_token  = os.environ.get('TWILIO_AUTH_TOKEN', '')
+    if not account_sid or not auth_token:
+        return None
+
+    try:
+        req = urllib.request.Request(recording_url)
+        creds = base64.b64encode(f'{account_sid}:{auth_token}'.encode()).decode()
+        req.add_header('Authorization', f'Basic {creds}')
+        with urllib.request.urlopen(req, timeout=15) as r:
+            audio_data = r.read()
+
+        key = f'voice-recordings/{loan_id}/{datetime.utcnow().strftime("%Y-%m-%d-%H%M%S")}.mp3'
+        _s3.put_object(Bucket=S3_BUCKET, Key=key, Body=audio_data, ContentType='audio/mpeg')
+        return f's3://{S3_BUCKET}/{key}'
+    except Exception as e:
+        print(f'S3 upload failed: {e}')
+        return None
+
+
+# ── Request handlers ──────────────────────────────────────────────────────────
+
+def _handle_case_analysis(body, loan_id):
+    prompts = _PROMPTS.get('case_analysis')
+    if not prompts:
+        return _response(500, {'error': 'case_analysis prompt not loaded'})
+    system_prompt, user_template = prompts
+    user_message = _fill(user_template, body)
+    parsed = _call_claude(system_prompt, user_message)
+
+    if isinstance(parsed, tuple):  # raw fallback
+        _, raw = parsed
+        parsed = {
+            'resolution_path': 'MANUAL_REVIEW',
+            'case_summary': raw[:200],
+            'tele_brief': 'Manual review required.',
+            'priority': 'MEDIUM'
+        }
+
+    return _response(200, {
+        'loan_id': loan_id,
+        'ai_resolution_path': parsed.get('resolution_path', 'MANUAL_REVIEW'),
+        'ai_case_summary':    parsed.get('case_summary', ''),
+        'tele_brief':         parsed.get('tele_brief', ''),
+        'priority':           parsed.get('priority', 'MEDIUM')
+    })
+
+
+def _handle_voice_analysis(body, loan_id):
+    prompts = _PROMPTS.get('voice_analysis')
+    if not prompts:
+        return _response(500, {'error': 'voice_analysis prompt not loaded'})
+    system_prompt, user_template = prompts
+
+    transcript     = body.get('transcript', '')
+    recording_url  = body.get('recording_url', '')
+
+    # Upload recording to S3 (best-effort — failure doesn't block analysis)
+    s3_url = _upload_recording_to_s3(recording_url, loan_id)
+
+    user_message = _fill(user_template, {'loan_id': loan_id, 'transcript': transcript})
+    parsed = _call_claude(system_prompt, user_message)
+
+    if isinstance(parsed, tuple):
+        _, raw = parsed
+        parsed = {
+            'reason_code': 'UNKNOWN',
+            'confidence': 'LOW',
+            'explanation': raw[:200]
+        }
+
+    return _response(200, {
+        'loan_id':     loan_id,
+        'reason_code': parsed.get('reason_code', 'UNKNOWN'),
+        'confidence':  parsed.get('confidence', 'LOW'),
+        'explanation': parsed.get('explanation', ''),
+        'transcript':  transcript,
+        's3_url':      s3_url or ''
+    })
+
+
+# ── Entry point ───────────────────────────────────────────────────────────────
+
+REQUIRED = ['loan_id']
+
+
 def lambda_handler(event, context):
     try:
-        body = json.loads(event.get('body') or '{}')
-        for field in REQUIRED_FIELDS:
-            if field not in body:
-                raise KeyError(field)
-        loan_id = body['loan_id']
-    except KeyError as e:
-        return _response(400, {'error': f'Missing required field: {e}'})
+        body    = json.loads(event.get('body') or '{}')
+        loan_id = body.get('loan_id')
+        if not loan_id:
+            return _response(400, {'error': 'Missing required field: loan_id'})
     except json.JSONDecodeError as e:
         return _response(400, {'error': f'Invalid JSON body: {e}'})
 
-    user_message = _fill(_USER_TEMPLATE, body)
+    prompt_name = body.get('prompt_name', 'case_analysis')
 
     try:
-        resp = _bedrock.converse(
-            modelId=MODEL_ID,
-            system=[{'text': _SYSTEM_PROMPT}],
-            messages=[{'role': 'user', 'content': [{'text': user_message}]}],
-            inferenceConfig={'maxTokens': 1024}
-        )
-
-        content_text = resp['output']['message']['content'][0]['text']
-
-        clean = content_text.strip()
-        if clean.startswith('```'):
-            clean = clean.split('\n', 1)[-1]
-            clean = clean.rsplit('```', 1)[0].strip()
-
-        try:
-            parsed = json.loads(clean)
-            if not isinstance(parsed, dict):
-                raise ValueError('not a dict')
-        except (json.JSONDecodeError, ValueError):
-            parsed = {
-                'resolution_path': 'MANUAL_REVIEW',
-                'case_summary': clean[:200],
-                'tele_brief': 'Manual review required.',
-                'priority': 'MEDIUM'
-            }
-
-        return _response(200, {
-            'loan_id': loan_id,
-            'ai_resolution_path': parsed.get('resolution_path', 'MANUAL_REVIEW'),
-            'ai_case_summary': parsed.get('case_summary', ''),
-            'tele_brief': parsed.get('tele_brief', ''),
-            'priority': parsed.get('priority', 'MEDIUM')
-        })
-
+        if prompt_name == 'voice_analysis':
+            return _handle_voice_analysis(body, loan_id)
+        else:
+            return _handle_case_analysis(body, loan_id)
     except Exception as e:
         return _response(500, {'error': str(e)})
 

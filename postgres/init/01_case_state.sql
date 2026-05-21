@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS case_state (
   -- REASON DISCOVERY (written by wf_voice_bot_bounce)
   reason_code             VARCHAR,
   voice_call_summary      TEXT,
+  voice_recording_s3_url  VARCHAR,
+  voice_reason_confidence VARCHAR,
+  voice_reason_explanation TEXT,
   payment_link_url        VARCHAR,
   payment_link_expiry     TIMESTAMPTZ,
 

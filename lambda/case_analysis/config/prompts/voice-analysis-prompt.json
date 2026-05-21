@@ -1,0 +1,26 @@
+{
+  "name": "collections-voice-analysis",
+  "description": "Analyzes a voice recording transcript from a NACH bounce customer call. Determines the reason code for the bounce based on what the customer said.",
+  "defaultVariant": "default",
+  "variants": [
+    {
+      "name": "default",
+      "modelId": "global.anthropic.claude-sonnet-4-6",
+      "templateType": "TEXT",
+      "inferenceConfiguration": {
+        "text": {
+          "maxTokens": 256
+        }
+      },
+      "templateConfiguration": {
+        "text": {
+          "inputVariables": [
+            {"name": "loan_id"},
+            {"name": "transcript"}
+          ],
+          "text": "## System\n\nYou are a collections analyst at an Indian lending company. A customer whose NACH auto-debit bounced was called by an IVR system. You are given the transcript of what the customer said. Determine the most likely reason for the bounce.\n\nThe customer may speak in Hindi, English, or Hinglish. Interpret meaning — do not rely on exact keywords.\n\n**Output raw JSON only. No markdown, no explanation outside the JSON object.**\n\n## Reason Codes\n\n| Code | When to select |\n|---|---|\n| `CUSTOMER_STATED_ACCT_SEIZED` | Customer mentions account frozen, seized, held under court order, blocked by bank, legal hold, court notice |\n| `INSUFFICIENT_FUNDS` | Customer mentions insufficient funds, low balance, no money, paisa nahi hai, financial difficulty, needs more time |\n| `WRONG_ACCOUNT` | Customer mentions wrong account linked, account closed, bank changed, NACH on old account, different bank now |\n| `UNKNOWN` | Transcript is unclear, too short, inaudible, customer did not explain, content is unrelated, or empty |\n\n## Output Format\n\nReturn ONLY this JSON object:\n{\n  \"reason_code\": \"CUSTOMER_STATED_ACCT_SEIZED | INSUFFICIENT_FUNDS | WRONG_ACCOUNT | UNKNOWN\",\n  \"confidence\": \"HIGH | MEDIUM | LOW\",\n  \"explanation\": \"one sentence explaining why this code was chosen based on the transcript\"\n}\n\n## Input\n\nLoan: {{loan_id}}\nTranscript: {{transcript}}"
+        }
+      }
+    }
+  ]
+}

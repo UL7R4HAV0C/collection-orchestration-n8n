@@ -178,15 +178,35 @@
     },
     {
       "id": "d4e5f6a7-0004-0004-0004-000000000010",
-      "name": "Extract Reason Code",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "name": "LLM Reason Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
         940,
         660
       ],
       "parameters": {
-        "jsCode": "const t = $input.first().json;\nconst transcript = (t.transcript || '').toLowerCase();\nconst raw = $('Voice Outcome Webhook').item.json;\nconst vd = raw.body || raw;\n// loan_id: query param (real Twilio callback) → body (mock curl)\nconst loan_id = (raw.query && raw.query.loan_id) || t.loan_id || vd.loan_id || '';\n\nlet reasonCode = 'UNKNOWN';\nif (transcript.includes('seized') || transcript.includes('hold') || transcript.includes('frozen') || transcript.includes('blocked') || transcript.includes('legal')) {\n  reasonCode = 'CUSTOMER_STATED_ACCT_SEIZED';\n} else if (transcript.includes('insufficient') || transcript.includes('balance') || transcript.includes('funds')) {\n  reasonCode = 'INSUFFICIENT_FUNDS';\n} else if (transcript.includes('wrong account') || transcript.includes('closed')) {\n  reasonCode = 'WRONG_ACCOUNT';\n}\n\nreturn [{ json: { loan_id, reason_code: reasonCode, voice_call_summary: t.transcript.substring(0, 500) } }];"
+        "method": "POST",
+        "url": "={{ $vars.CASE_ANALYSIS_API_URL }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "bodyParameters": {
+          "parameters": [
+            { "name": "prompt_name",   "value": "voice_analysis" },
+            { "name": "loan_id",       "value": "={{ ($('Voice Outcome Webhook').item.json.query && $('Voice Outcome Webhook').item.json.query.loan_id) || $json.loan_id || '' }}" },
+            { "name": "transcript",    "value": "={{ $json.transcript || '' }}" },
+            { "name": "recording_url", "value": "={{ (($('Voice Outcome Webhook').item.json.body || $('Voice Outcome Webhook').item.json).RecordingUrl) || '' }}" }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_AFTER_SETUP",
+          "name": "Case Analysis API Key"
+        }
       }
     },
     {
@@ -200,7 +220,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET reason_code = '{{ $json.reason_code }}', voice_call_summary = '{{ $json.voice_call_summary }}', case_status = 'REASON_DISCOVERED', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
+        "query": "UPDATE case_state SET reason_code = '{{ $json.reason_code }}', voice_call_summary = '{{ $json.transcript }}', voice_recording_s3_url = '{{ $json.s3_url }}', voice_reason_confidence = '{{ $json.confidence }}', voice_reason_explanation = '{{ $json.explanation }}', case_status = 'REASON_DISCOVERED', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
       },
       "credentials": {
         "postgres": {
@@ -510,7 +530,7 @@
         ]
       ]
     },
-    "Extract Reason Code": {
+    "LLM Reason Analysis": {
       "main": [
         [
           {
@@ -588,7 +608,7 @@
       "main": [
         [
           {
-            "node": "Extract Reason Code",
+            "node": "LLM Reason Analysis",
             "type": "main",
             "index": 0
           }
@@ -610,7 +630,7 @@
       "main": [
         [
           {
-            "node": "Extract Reason Code",
+            "node": "LLM Reason Analysis",
             "type": "main",
             "index": 0
           }
