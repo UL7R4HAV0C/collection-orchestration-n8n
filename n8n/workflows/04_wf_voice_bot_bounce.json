@@ -77,7 +77,7 @@
             },
             {
               "name": "RecordingStatusCallback",
-              "value": "={{ $vars.WEBHOOK_URL }}/webhook/voice-outcome"
+              "value": "={{ $vars.WEBHOOK_URL }}/webhook/voice-outcome?loan_id={{ $json.loan_id }}"
             },
             {
               "name": "RecordingStatusCallbackMethod",
@@ -185,7 +185,7 @@
         660
       ],
       "parameters": {
-        "jsCode": "const t = $input.first().json;\nconst transcript = (t.transcript || '').toLowerCase();\nconst raw = $('Voice Outcome Webhook').item.json;\nconst vd = raw.body || raw;\nconst loan_id = t.loan_id || vd.loan_id || '';\n\nlet reasonCode = 'UNKNOWN';\nif (transcript.includes('seized') || transcript.includes('hold') || transcript.includes('frozen') || transcript.includes('blocked') || transcript.includes('legal')) {\n  reasonCode = 'CUSTOMER_STATED_ACCT_SEIZED';\n} else if (transcript.includes('insufficient') || transcript.includes('balance') || transcript.includes('funds')) {\n  reasonCode = 'INSUFFICIENT_FUNDS';\n} else if (transcript.includes('wrong account') || transcript.includes('closed')) {\n  reasonCode = 'WRONG_ACCOUNT';\n}\n\nreturn [{ json: { loan_id, reason_code: reasonCode, voice_call_summary: t.transcript.substring(0, 500) } }];"
+        "jsCode": "const t = $input.first().json;\nconst transcript = (t.transcript || '').toLowerCase();\nconst raw = $('Voice Outcome Webhook').item.json;\nconst vd = raw.body || raw;\n// loan_id: query param (real Twilio callback) → body (mock curl)\nconst loan_id = (raw.query && raw.query.loan_id) || t.loan_id || vd.loan_id || '';\n\nlet reasonCode = 'UNKNOWN';\nif (transcript.includes('seized') || transcript.includes('hold') || transcript.includes('frozen') || transcript.includes('blocked') || transcript.includes('legal')) {\n  reasonCode = 'CUSTOMER_STATED_ACCT_SEIZED';\n} else if (transcript.includes('insufficient') || transcript.includes('balance') || transcript.includes('funds')) {\n  reasonCode = 'INSUFFICIENT_FUNDS';\n} else if (transcript.includes('wrong account') || transcript.includes('closed')) {\n  reasonCode = 'WRONG_ACCOUNT';\n}\n\nreturn [{ json: { loan_id, reason_code: reasonCode, voice_call_summary: t.transcript.substring(0, 500) } }];"
       }
     },
     {
@@ -386,7 +386,7 @@
           "response": {
             "response": {
               "responseFormat": "file",
-              "outputPropertyName": "data"
+              "outputPropertyName": "file"
             }
           }
         }
@@ -431,7 +431,7 @@
           ]
         },
         "sendBinaryData": true,
-        "binaryPropertyName": "data",
+        "binaryPropertyName": "file",
         "options": {}
       },
       "credentials": {
