@@ -70,11 +70,9 @@ def get_or_create_role(iam, region):
 
     trust_policy = load_json(os.path.join(CONFIG_IAM, 'trust_policy.json'))
     bedrock_policy = load_json(os.path.join(CONFIG_IAM, 'bedrock_invoke_policy.json'))
-
-    # Patch region into the Bedrock policy resource
-    bedrock_policy['Statement'][0]['Resource'] = (
-        f'arn:aws:bedrock:{region}::foundation-model/*'
-    )
+    # Resource must be "*" — global inference profiles (e.g. global.anthropic.claude-sonnet-4-6)
+    # are not foundation-model ARNs and won't match a scoped resource ARN.
+    bedrock_policy['Statement'][0]['Resource'] = '*'
 
     role = iam.create_role(
         RoleName=ROLE_NAME,
