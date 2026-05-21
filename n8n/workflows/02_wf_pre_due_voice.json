@@ -91,7 +91,7 @@
       "typeVersion": 2,
       "position": [250, 500],
       "parameters": {
-        "httpMethod": "GET",
+        "httpMethod": "POST",
         "path": "twiml/pre-due",
         "responseMode": "responseNode"
       }

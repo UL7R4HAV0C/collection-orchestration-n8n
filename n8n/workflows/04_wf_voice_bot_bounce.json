@@ -116,7 +116,7 @@
         420
       ],
       "parameters": {
-        "httpMethod": "GET",
+        "httpMethod": "POST",
         "path": "twiml/bounce-discovery",
         "responseMode": "responseNode",
         "options": {}
