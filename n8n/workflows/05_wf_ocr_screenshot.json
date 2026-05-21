@@ -152,6 +152,16 @@
       }
     },
     {
+      "id": "e5f6a7b8-0005-0005-0005-000000000010",
+      "name": "Sanitize for SQL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2090, 180],
+      "parameters": {
+        "jsCode": "const s = v => (v || '').replace(/'/g, \"''\");\nconst j = $json;\nreturn [{ json: {\n  loan_id:           s(j.loan_id),\n  ocr_extracted_text: s(j.ocr_extracted_text),\n  ocr_bank_detected:  s(j.ocr_bank_detected),\n  ocr_classification: s(j.ocr_classification),\n  ocr_confidence:     j.ocr_confidence\n} }];"
+      }
+    },
+    {
       "id": "e5f6a7b8-0005-0005-0005-000000000009",
       "name": "Write OCR Evidence",
       "type": "n8n-nodes-base.postgres",
@@ -350,7 +360,7 @@
       "main": [
         [
           {
-            "node": "Write OCR Evidence",
+            "node": "Sanitize for SQL",
             "type": "main",
             "index": 0
           }
@@ -358,6 +368,17 @@
         [
           {
             "node": "Ask for Clearer Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize for SQL": {
+      "main": [
+        [
+          {
+            "node": "Write OCR Evidence",
             "type": "main",
             "index": 0
           }

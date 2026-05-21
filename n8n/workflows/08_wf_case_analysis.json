@@ -100,6 +100,16 @@
       }
     },
     {
+      "id": "b8c9d0e1-0008-0008-0008-000000000010",
+      "name": "Sanitize for SQL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1170, 300],
+      "parameters": {
+        "jsCode": "const s = v => (v || '').replace(/'/g, \"''\");\nconst j = $json;\nreturn [{ json: {\n  loan_id:            s(j.loan_id),\n  ai_resolution_path: s(j.ai_resolution_path),\n  ai_case_summary:    s(j.ai_case_summary),\n  tele_brief:         s(j.tele_brief)\n} }];"
+      }
+    },
+    {
       "id": "b8c9d0e1-0008-0008-0008-000000000006",
       "name": "Write Resolution Path",
       "type": "n8n-nodes-base.postgres",
@@ -183,6 +193,17 @@
       ]
     },
     "Call Analysis Lambda": {
+      "main": [
+        [
+          {
+            "node": "Sanitize for SQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize for SQL": {
       "main": [
         [
           {
