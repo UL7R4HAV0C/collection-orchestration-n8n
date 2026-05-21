@@ -69,23 +69,11 @@
             },
             {
               "name": "Url",
-              "value": "={{ $vars.WEBHOOK_URL }}/webhook/twiml/bounce-discovery"
+              "value": "={{ $vars.WEBHOOK_URL }}/webhook/twiml/bounce-discovery?loan_id={{ $json.loan_id }}"
             },
             {
               "name": "Record",
               "value": "true"
-            },
-            {
-              "name": "RecordingStatusCallback",
-              "value": "={{ $vars.WEBHOOK_URL }}/webhook/voice-outcome?loan_id={{ $json.loan_id }}"
-            },
-            {
-              "name": "RecordingStatusCallbackMethod",
-              "value": "POST"
-            },
-            {
-              "name": "StatusCallbackEvent",
-              "value": "completed"
             }
           ]
         },
@@ -135,17 +123,30 @@
       }
     },
     {
-      "id": "d4e5f6a7-0004-0004-0004-000000000006",
-      "name": "Return Bounce TwiML",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
+      "id": "d4e5f6a7-0004-0004-0004-000000000030",
+      "name": "Build TwiML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         480,
         420
       ],
       "parameters": {
+        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\nconst loanId = ($json.query && $json.query.loan_id) || '';\n\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your EMI could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\" action=\"' + webhookUrl + '/webhook/voice-outcome?loan_id=' + loanId + '\" method=\"POST\" />' +\n  '<Say voice=\"alice\" language=\"en-IN\">Thank you for letting us know. We will follow up shortly.</Say>' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
+      }
+    },
+    {
+      "id": "d4e5f6a7-0004-0004-0004-000000000006",
+      "name": "Return Bounce TwiML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        710,
+        420
+      ],
+      "parameters": {
         "respondWith": "text",
-        "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your EMI could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say><Record maxLength=\"30\" playBeep=\"true\" /><Say voice=\"alice\" language=\"en-IN\">Thank you for letting us know. We will follow up shortly.</Say></Response>",
+        "responseBody": "={{ $json.twiml }}",
         "options": {
           "responseCode": 200,
           "responseHeaders": {
@@ -477,6 +478,17 @@
       ]
     },
     "TwiML Bounce Discovery": {
+      "main": [
+        [
+          {
+            "node": "Build TwiML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build TwiML": {
       "main": [
         [
           {
