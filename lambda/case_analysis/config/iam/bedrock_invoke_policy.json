@@ -9,6 +9,13 @@
         "bedrock:GetPrompt"
       ],
       "Resource": "*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::your-collections-bucket/*"
     }
   ]
 }
