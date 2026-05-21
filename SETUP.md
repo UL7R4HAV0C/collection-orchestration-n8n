@@ -141,10 +141,9 @@ collection-orchestration-n8n-pgadmin-1    Up    0.0.0.0:5050->80/tcp
 > The default ports 5678 and 5432 were already used by other services on this machine.
 > The docker-compose.yml was updated to use 5679 and 5433 to avoid conflicts.
 
-> **Containers still on old ports after a docker-compose.yml change?**
-> `docker compose restart` does NOT pick up port changes. You must fully recreate:
+> **`docker compose restart` does NOT pick up docker-compose.yml changes** (new env vars, port changes, volume mounts). Always use `docker compose up -d` after editing the compose file — it recreates only the changed containers:
 > ```bash
-> docker compose down && docker compose up -d
+> docker compose up -d
 > ```
 
 ---
