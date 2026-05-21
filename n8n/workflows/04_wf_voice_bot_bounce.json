@@ -289,7 +289,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT loan_id, customer_phone, emi_amount FROM case_state WHERE loan_id = '{{ $json.loan_id }}' LIMIT 1"
+        "query": "SELECT loan_id, customer_name, customer_phone, emi_amount FROM case_state WHERE loan_id = '{{ $json.loan_id }}' LIMIT 1"
       },
       "credentials": {
         "postgres": {
@@ -301,25 +301,14 @@
     {
       "id": "d4e5f6a7-0004-0004-0004-000000000013",
       "name": "Create Alternate Payment Link",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         1860,
         560
       ],
       "parameters": {
-        "mode": "manual",
-        "assignments": {
-          "assignments": [
-            {
-              "id": "mock-url",
-              "name": "short_url",
-              "value": "https://pay.example.com/mock-link",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
+        "jsCode": "const https = require('https');\nconst keyId = $env.RAZORPAY_KEY_ID;\nconst keySecret = $env.RAZORPAY_KEY_SECRET;\n\nif (!keyId || !keySecret) throw new Error('RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET not set');\n\nconst payload = JSON.stringify({\n  amount: Math.round(($json.emi_amount || 0) * 100),\n  currency: 'INR',\n  reference_id: $json.loan_id + '-alt-' + Date.now(),\n  description: 'Alternate EMI payment — ' + $json.loan_id,\n  customer: { name: $json.customer_name, contact: $json.customer_phone },\n  notify: { sms: false },\n  reminder_enable: false\n});\nconst auth = 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64');\n\nconst result = await new Promise((resolve, reject) => {\n  const req = https.request({\n    hostname: 'api.razorpay.com',\n    path: '/v1/payment_links/',\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json', 'Authorization': auth, 'Content-Length': Buffer.byteLength(payload) }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => { try { resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) }); } catch(e) { resolve({ status: res.statusCode, body: {} }); } });\n  });\n  req.on('error', reject);\n  req.end(payload);\n});\n\nif (result.status !== 200 || !result.body.short_url) {\n  throw new Error('Razorpay ' + result.status + ': ' + (result.body.error && result.body.error.description || 'no short_url'));\n}\n\nreturn [{ json: { short_url: result.body.short_url, loan_id: $json.loan_id, customer_phone: $json.customer_phone } }];"
       }
     },
     {

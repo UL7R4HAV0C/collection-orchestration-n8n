@@ -93,25 +93,14 @@
     {
       "id": "d0e1f2a3-0010-0010-0010-000000000006",
       "name": "Create Fallback Payment Link",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         710,
         500
       ],
       "parameters": {
-        "mode": "manual",
-        "assignments": {
-          "assignments": [
-            {
-              "id": "mock-url",
-              "name": "short_url",
-              "value": "https://pay.example.com/mock-link",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
+        "jsCode": "const https = require('https');\nconst c = $('Get Next Cycle Cases').first().json;\nconst keyId = $env.RAZORPAY_KEY_ID;\nconst keySecret = $env.RAZORPAY_KEY_SECRET;\n\nif (!keyId || !keySecret) throw new Error('RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET not set');\n\nconst payload = JSON.stringify({\n  amount: Math.round((c.emi_amount || 0) * 100),\n  currency: 'INR',\n  reference_id: c.loan_id + '-nc-' + Date.now(),\n  description: 'Next cycle EMI — ' + c.loan_id,\n  customer: { name: c.customer_name, contact: c.customer_whatsapp },\n  notify: { sms: false },\n  reminder_enable: false\n});\nconst auth = 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64');\n\nconst result = await new Promise((resolve, reject) => {\n  const req = https.request({\n    hostname: 'api.razorpay.com',\n    path: '/v1/payment_links/',\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json', 'Authorization': auth, 'Content-Length': Buffer.byteLength(payload) }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => { try { resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) }); } catch(e) { resolve({ status: res.statusCode, body: {} }); } });\n  });\n  req.on('error', reject);\n  req.end(payload);\n});\n\nif (result.status !== 200 || !result.body.short_url) {\n  throw new Error('Razorpay ' + result.status + ': ' + (result.body.error && result.body.error.description || 'no short_url'));\n}\n\nreturn [{ json: { short_url: result.body.short_url } }];"
       }
     },
     {
