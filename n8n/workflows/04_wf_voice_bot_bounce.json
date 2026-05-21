@@ -174,7 +174,7 @@
         420
       ],
       "parameters": {
-        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\n\n// action fires immediately when recording ends (before recording is available for download).\n// We just hang up here. RecordingStatusCallback (set on the call) fires when recording\n// is fully processed and downloadable — that's what triggers voice-outcome.\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your EMI could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\" action=\"' + webhookUrl + '/webhook/twiml/recording-done\" method=\"POST\" />' +\n  '<Say voice=\"alice\" language=\"en-IN\">Thank you for letting us know. We will follow up shortly.</Say>' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
+        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\n\n// action fires immediately when recording ends — just hangup.\n// RecordingStatusCallback (set on the call) fires when recording is ready to download.\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"Polly.Aditi\"><speak>Hi, this is the Collections Team. We noticed your <say-as interpret-as=\"spell-out\">EMI</say-as> could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</speak></Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\" action=\"' + webhookUrl + '/webhook/twiml/recording-done\" method=\"POST\" />' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
       }
     },
     {
@@ -226,7 +226,7 @@
       "position": [480, 660],
       "parameters": {
         "respondWith": "text",
-        "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say voice=\"alice\" language=\"en-IN\">Thank you for letting us know. We will follow up shortly.</Say><Hangup/></Response>",
+        "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say voice=\"Polly.Aditi\"><speak>Thank you for letting us know. We will follow up shortly.</speak></Say><Hangup/></Response>",
         "options": {
           "responseCode": 200,
           "responseHeaders": {

@@ -104,7 +104,7 @@
       "position": [480, 500],
       "parameters": {
         "respondWith": "text",
-        "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say voice=\"alice\" language=\"en-IN\">Hi, this is a call from the Collections Team about your upcoming EMI. Can you confirm you are aware of the payment due?</Say><Record maxLength=\"20\" playBeep=\"false\" /><Say voice=\"alice\" language=\"en-IN\">Thank you. Have a good day.</Say></Response>",
+        "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say voice=\"Polly.Aditi\"><speak>Hi, this is a call from the Collections Team about your upcoming <say-as interpret-as=\"spell-out\">EMI</say-as>. Can you confirm you are aware of the payment due?</speak></Say><Record maxLength=\"20\" playBeep=\"false\" /><Say voice=\"Polly.Aditi\"><speak>Thank you. Have a good day.</speak></Say></Response>",
         "options": {
           "responseCode": 200,
           "responseHeaders": {
