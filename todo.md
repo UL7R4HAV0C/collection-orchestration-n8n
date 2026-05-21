@@ -48,47 +48,39 @@ n8n/workflows/*.json             ← The built artifacts
 
 ## ⏰ Pick Up Here (2026-05-21)
 
-### What was fully verified last session (2026-05-20)
+### What was fully verified this session (2026-05-21)
 
 | Step | Result |
 |---|---|
-| NACH bounce → wf_bounce_detection → `BOUNCED` | ✅ curl → ngrok → DB confirmed |
-| Razorpay payment link created (`rzp.io/...`) | ✅ Real link received via Twilio SMS on phone |
-| `field-collected` → wf_case_analysis → Lambda → Bedrock | ✅ `ai_resolution_path = NACH_REREGISTER` in DB |
-| `ai_case_summary` clean (no markdown fences) | ✅ After handler.py stripping fix |
-| `emandate-submitted` → `NACH_REREGISTERED` | ✅ DB confirmed |
-| `nach-success` → `CLOSED` | ✅ `risk_priority=NORMAL`, `delinquency_flag=false` |
+| Voice bot call placed (Twilio outbound) | ✅ Real call received on +910000000000 |
+| TwiML served via POST webhook (Polly/Alice) | ✅ Fixed GET→POST; "E M I" pronunciation correct |
+| Customer recording (post-beep only) | ✅ `<Record recordingStatusCallback>` — no IVR bleed |
+| Sarvam AI Saaras v3 transcription | ✅ Code node with manual multipart; Hindi+English |
+| Claude voice analysis → reason_code | ✅ `CUSTOMER_STATED_ACCT_SEIZED` / `INSUFFICIENT_FUNDS` with HIGH confidence |
+| Recording uploaded to S3 | ✅ `voice/recordings/LOAN-PK-2024-001/....mp3` in your-collections-bucket |
+| SQL sanitisation (single quotes in AI output) | ✅ Sanitize for SQL node before every Postgres write |
+| Razorpay in voice bot + next cycle monitor | ✅ Real payment links replacing all mocks |
+| Bedrock Prompt Management | ✅ `collections-case-analysis` + `collections-voice-analysis` deployed |
 
 ### What still needs testing
 
-**Priority 1 — Voice bot (Step 5)**
+**Priority 1 — WhatsApp OCR (Step 6)**
 
-The voice bot flow has never been run end-to-end with a real call. To test:
-- Either wait for the 9 AM daily schedule to fire (requires `bounce_date = yesterday` in DB)
-- Or manually trigger `wf_voice_bot_bounce` with `{"loan_id":"LOAN-PK-2024-001"}` via n8n UI
+Send a bank error screenshot to the Twilio WhatsApp sandbox number:
+1. WhatsApp sandbox opt-in: send the sandbox join word to `+14155238886`
+2. Send a photo of any bank seizure / error notice to that number
 
-```bash
-# Git Bash — set bounce_date to yesterday so 9 AM schedule picks it up
-docker compose exec postgres psql -U n8n -d n8n -c "UPDATE case_state SET bounce_date = CURRENT_DATE - INTERVAL '1 day', case_status = 'BOUNCED' WHERE loan_id='LOAN-PK-2024-001';"
-```
+**Priority 2 — Auto-chaining gaps (Issue #5)**
 
-**Priority 2 — WhatsApp OCR (Step 6)**
-
-Send a bank error screenshot to the Twilio WhatsApp sandbox number. Requires:
-1. WhatsApp sandbox opt-in (send "join <sandbox-word>" to `+14155238886`)
-2. Forward or send a photo of a bank seizure notice to that number
-
-**Priority 3 — Auto-chaining gaps (Issue #5)**
-
-Two links in the chain still require manual curl:
+Two links still require manual curl:
 - After `wf_ocr_screenshot` sets `OCR_CONFIRMED` → needs to auto-trigger `wf_field_recommend`
 - After `wf_tele_rehab` sets `NACH_REREGISTERED` → needs to auto-trigger `wf_next_cycle_monitor`
 
-Fix: add an HTTP Request node at the end of each workflow to POST back to the Orchestrator or directly trigger the next sub-workflow.
+Fix: add HTTP Request node at the end of each to call the Orchestrator webhook.
 
-**Priority 4 — Full 13-step uninterrupted chain**
+**Priority 3 — Full 13-step uninterrupted chain**
 
-Steps 1–4 (bounce), 5 (voice), 6 (OCR), 7–8 (field), 9 (analysis), 10 (tele rehab), 11–13 (next cycle) have never been run as one unbroken sequence.
+Never run as one unbroken sequence. Requires Priority 1 and 2 done first.
 
 ### Returning session startup
 
@@ -100,10 +92,16 @@ docker compose up -d
 ngrok http 5679
 ```
 
-Update `WEBHOOK_URL` in n8n UI → Settings → Variables if the ngrok URL changed, then:
+Update `WEBHOOK_URL` in n8n UI → Settings → Variables if ngrok URL changed, then:
 
 ```
 PowerShell: python scripts/activate_workflows.py
+```
+
+### Reset demo case for fresh voice bot test
+
+```bash
+docker compose exec postgres psql -U n8n -d n8n -c "UPDATE case_state SET case_status='BOUNCED', bounce_date=CURRENT_DATE-1, reason_code=NULL, voice_call_summary=NULL, voice_recording_s3_url=NULL, voice_reason_confidence=NULL, voice_reason_explanation=NULL WHERE loan_id='LOAN-PK-2024-001';"
 ```
 
 ---
@@ -130,7 +128,7 @@ PowerShell: python scripts/activate_workflows.py
 | wf_pre_due_sms | `01_wf_pre_due_sms.json` | `dcSCZt3CWMUDtjM7` | ✅ Active |
 | wf_pre_due_voice | `02_wf_pre_due_voice.json` | `EpsXK7ryZNAM1fW5` | ✅ Active |
 | wf_bounce_detection | `03_wf_bounce_detection.json` | `Kj1juYdaVnUVbdZs` | ✅ E2E tested (real Razorpay link + SMS) |
-| wf_voice_bot_bounce | `04_wf_voice_bot_bounce.json` | `zRRUH2iHZbjHT0vu` | ⏭ Mock-tested only — real call untested |
+| wf_voice_bot_bounce | `04_wf_voice_bot_bounce.json` | `zRRUH2iHZbjHT0vu` | ✅ E2E tested (real call, Sarvam AI, Claude LLM, S3 recording) |
 | wf_ocr_screenshot | `05_wf_ocr_screenshot.json` | `60DImtj9LWO1OcdU` | ⏭ Untested — needs WhatsApp sandbox opt-in |
 | wf_field_recommend | `06_wf_field_recommend.json` | `tmWaX2dsOl8EpCUg` | ⏭ Untested E2E (supervisor SMS untested on phone) |
 | wf_field_collection | `07_wf_field_collection.json` | `TR9yruC9BOI2QIVF` | ✅ E2E tested via curl |
@@ -147,12 +145,26 @@ PowerShell: python scripts/activate_workflows.py
 | Lambda URL wired into n8n | ✅ Done | `CASE_ANALYSIS_API_URL` set via DB fallback in `setup_n8n.py` |
 | Bedrock IAM policy | ✅ Fixed | `Resource: "*"` — inference profile ARN needed wildcard |
 
-### ✅ Plan 4: Razorpay Payment Links — DONE (2026-05-20)
+### ✅ Plan 4: Razorpay Payment Links — DONE (2026-05-20/21)
 
 | Component | Status | Notes |
 |---|---|---|
 | Razorpay test account | ✅ Created | Test keys, no KYC needed |
-| `wf_bounce_detection` payment link node | ✅ Live | Code node with manual Base64 auth; real `rzp.io/...` link confirmed on phone |
+| `wf_bounce_detection` — bounce alert link | ✅ Live | `rzp.io/...` link confirmed on phone |
+| `wf_voice_bot_bounce` — alternate payment link | ✅ Live | Was mocked; now real Razorpay |
+| `wf_next_cycle_monitor` — fallback payment link | ✅ Live | Was mocked; now real Razorpay |
+
+### ✅ Plan 5: Voice Bot E2E — DONE (2026-05-21)
+
+| Component | Status | Notes |
+|---|---|---|
+| Outbound Twilio call + TwiML (POST) | ✅ Working | GET→POST fix; Polly.Aditi needs paid acct, using Alice with "E M I" |
+| Sarvam AI transcription | ✅ Working | Code node with manual multipart (formBinaryData not supported in 2.20.6) |
+| `<Record recordingStatusCallback>` | ✅ Working | Customer-only audio; call-level recording caused IVR bleed |
+| Claude LLM reason analysis | ✅ Working | `collections-voice-analysis` prompt in Bedrock Prompt Management |
+| MP3 upload to S3 | ✅ Working | `.mp3` suffix fix + `s3:PutObject` IAM policy |
+| SQL sanitisation | ✅ Working | `Sanitize for SQL` node before every LLM/OCR Postgres write |
+| New DB columns | ✅ Done | `voice_recording_s3_url`, `voice_reason_confidence`, `voice_reason_explanation` |
 
 ---
 
@@ -270,8 +282,8 @@ These are intentional demo compromises — marked in code with `# STUB` or `# SW
 - [ ] WhatsApp Business API (production) — replace Twilio WhatsApp sandbox
 
 ### Phase 5: Intelligence Upgrades
-- [ ] Use Sarvam AI TTS (`bulbul:v2`) in Twilio `<Say>` via dynamic TwiML
-- [ ] Replace keyword-based reason extraction with Bedrock Claude analysis of transcript
+- [ ] Use Sarvam AI TTS (`bulbul:v2`) in Twilio `<Say>` via dynamic TwiML (Polly.Aditi needs paid Twilio)
+- [x] ~~Replace keyword-based reason extraction with Bedrock Claude analysis of transcript~~ — Done (voice-analysis prompt in Bedrock PM)
 - [ ] Add predictive bounce detection (pre-bounce risk scoring before EMI date)
 - [ ] Fine-tune Bedrock prompts with real case outcomes
 
@@ -287,9 +299,10 @@ These are intentional demo compromises — marked in code with `# STUB` or `# SW
 | WhatsApp | Twilio WhatsApp | Collections Twilio | No |
 | Voice calls | Twilio Programmable Voice | Collections Twilio | **YES** |
 | Speech-to-text | Sarvam AI Saaras v3 | Voice Bot API (Sarvam AI) | **YES** |
-| OCR | AWS Textract | Collections AWS | No |
-| AI case analysis | AWS Bedrock (Claude 3.5 Sonnet) | Collections AWS | No |
-| Screenshot storage | AWS S3 | Collections AWS | No |
-| Payment links | Razorpay | Collections Razorpay | No |
+| OCR | AWS Rekognition DetectText | Collections AWS | No |
+| AI case analysis | AWS Bedrock via Lambda proxy (`case-analysis-bedrock`) | Collections AWS + Case Analysis API Key | No |
+| Voice analysis | AWS Bedrock via Lambda proxy (same) | Case Analysis API Key | No |
+| Screenshot + recording storage | AWS S3 (`your-collections-bucket`) | Collections AWS | No |
+| Payment links | Razorpay (test mode, real links) | Collections Razorpay | No |
 | Supervisor approval | n8n Wait node + Form | Built-in | Could become Slack |
 | Local tunnel | ngrok | — | Replace with real domain |

@@ -58,7 +58,7 @@ REHAB_ALLOCATED → NACH_REREGISTERED → NEXT_CYCLE → CLOSED
 | OCR | AWS Rekognition DetectText (ap-south-1) |
 | AI case analysis | AWS Bedrock — `global.anthropic.claude-sonnet-4-6` |
 | Screenshot storage | AWS S3 (ap-south-1) |
-| Payment links | Razorpay (currently mocked) |
+| Payment links | Razorpay (test mode — real links) |
 | Local tunnel | ngrok |
 
 ---
@@ -89,9 +89,19 @@ collection-orchestration-n8n/
 │       ├── 02_stub_tables.sql  # loan_accounts + field_agents (demo stubs)
 │       └── 03_seed.sql         # Prem Kumar + Ramesh seed data
 │
+├── lambda/
+│   └── case_analysis/
+│       ├── handler.py          # Lambda: routes case analysis + voice analysis to Bedrock
+│       ├── config/
+│       │   ├── iam/            # IAM trust + Bedrock+S3 invoke policies
+│       │   └── prompts/        # case-analysis-prompt.json + voice-analysis-prompt.json
+│       └── test_handler.py     # Unit tests (mock boto3)
+│
 ├── scripts/
 │   ├── setup_n8n.py            # Creates credentials + wires to workflow nodes
 │   ├── setup_aws.py            # Creates S3 bucket + checks Bedrock access
+│   ├── deploy_lambda.py        # One-shot: IAM + Lambda + API Gateway + Bedrock prompts
+│   ├── check_lambda_logs.py    # Fetches recent CloudWatch logs for debugging
 │   ├── fix_workflow_ids.py     # Updates Execute Workflow node IDs after re-import
 │   ├── activate_workflows.py   # Publishes all workflows in dependency order
 │   └── delete_all_workflows.py # Deletes all workflows (for clean re-import)
@@ -164,7 +174,7 @@ Runs on a daily schedule. Queries for EMIs due in 5 days. Places an outbound Twi
 
 Triggered by the Orchestrator when `POST /webhook/nach-bounce` arrives. Runs in parallel:
 - Marks `case_status = BOUNCED`, sets `risk_priority = HIGH`, `delinquency_flag = true`
-- Creates a payment link (currently mocked → `https://pay.example.com/mock-link`)
+- Creates a real Razorpay payment link via Code node (test mode, `rzp.io/...`)
 - Sends an immediate bounce alert SMS with the payment link
 
 **Key nodes:** `Parse NACH Return` → `Mark Case BOUNCED` + `Elevate Risk Priority` + `Create Payment Link` → `Send Bounce Alert SMS` → `Save Payment Link`
@@ -176,14 +186,14 @@ Triggered by the Orchestrator when `POST /webhook/nach-bounce` arrives. Runs in 
 **Phase 2 — Bounce Response | Step 5**
 
 Two entry points:
-1. **Scheduled (9 AM daily):** Queries for cases that bounced yesterday. Places an outbound discovery call via Twilio. Serves TwiML that asks the customer what happened and records their response.
-2. **Webhook (`/webhook/voice-outcome`):** Receives the Twilio recording callback. Transcribes with Sarvam AI Saaras v3. Extracts a reason code from the transcript (keyword matching). If account is seized → sends alternate payment SMS.
+1. **Scheduled (9 AM daily):** Queries for cases that bounced yesterday. Places an outbound discovery call via Twilio. Serves TwiML (`POST /webhook/twiml/bounce-discovery`) with Alice voice saying "E M I" correctly. `<Record recordingStatusCallback>` captures only the customer's response after the beep.
+2. **Webhook (`/webhook/voice-outcome`):** Receives the Twilio `recordingStatusCallback` (fires when recording is available). Downloads the MP3, transcribes with Sarvam AI Saaras v3 via a Code node (manual multipart). Sends transcript to Lambda for **Claude LLM reason analysis** (not keyword matching). Saves recording to S3. If account is seized → sends alternate Razorpay payment SMS.
 
 **Mock bypass:** If `RecordingUrl == "mock"` in the payload, uses the `transcript` field directly — allows curl testing without a real call.
 
-**Reason codes extracted:** `CUSTOMER_STATED_ACCT_SEIZED`, `INSUFFICIENT_FUNDS`, `WRONG_ACCOUNT`, `UNKNOWN`
+**Reason codes:** `CUSTOMER_STATED_ACCT_SEIZED`, `INSUFFICIENT_FUNDS`, `WRONG_ACCOUNT`, `UNKNOWN` — classified by Claude with confidence + explanation stored in DB.
 
-**Key nodes:** `Place Bounce Discovery Call` → `TwiML Bounce Discovery` → `Voice Outcome Webhook` → `Is Mock Recording?` → `Download Recording` → `Transcribe with Saaras v3` → `Extract Reason Code` → `Write Reason Code`
+**Key nodes:** `Place Bounce Discovery Call` → `Build TwiML` → `Voice Outcome Webhook` → `Respond to Twilio` → `Is Mock Recording?` → `Download Recording` → `Transcribe with Saaras v3` → `LLM Reason Analysis` → `Sanitize for SQL` → `Write Reason Code`
 
 ---
 
@@ -228,13 +238,13 @@ Called by `wf_field_recommend` after supervisor approval. Builds a dispatch brie
 
 **Phase 4 — NACH Rehab | Step 9**
 
-Called by `wf_field_collection` after cash is collected. Reads the full case thread from PostgreSQL. Builds a structured prompt with all evidence (return code, customer reason, OCR output, field outcome). Calls **AWS Bedrock Claude** (`global.anthropic.claude-sonnet-4-6`) using a manual SigV4 Code node (bypasses n8n's SigV4 service name bug). Parses the AI response for `resolution_path`, `case_summary`, and `tele_brief`. Writes to `case_state` and calls `wf_tele_rehab`.
+Called by `wf_field_collection` after cash is collected. Reads the full case thread from PostgreSQL. Sends case data to the **`case-analysis-bedrock` Lambda proxy** via HTTP Request (`POST CASE_ANALYSIS_API_URL`). Lambda fetches the `collections-case-analysis` prompt from Bedrock Prompt Management, substitutes case variables, and calls Claude via the Converse API. Returns `resolution_path`, `case_summary`, and `tele_brief`. Sanitizes AI output for SQL, writes to `case_state`, and calls `wf_tele_rehab`.
 
 **AI resolution paths:** `NACH_REREGISTER`, `LEGAL_ACTION`, `PAYMENT_PLAN`, `MANUAL_REVIEW`
 
-**SigV4 note:** n8n's HTTP Request node signs with service `bedrock-runtime` but AWS requires `bedrock`. A Code node with manual SigV4 signing using `process.env.AWS_ACCESS_KEY_ID` and `process.env.AWS_SECRET_ACCESS_KEY` (set in docker-compose) bypasses this.
+**Lambda note:** n8n's HTTP Request node had a SigV4 service name bug for Bedrock. Replaced with a Lambda proxy (`case-analysis-bedrock`) behind API Gateway — n8n uses a plain HTTP POST with an API key, no AWS signing in n8n.
 
-**Key nodes:** `Get Full Case Thread` → `Build Bedrock Prompt` → `Call AWS Bedrock Claude` → `Parse AI Response` → `Write Resolution Path` → `Trigger Tele Rehab`
+**Key nodes:** `Get Full Case Thread` → `Build Case Payload` → `Call Analysis Lambda` → `Sanitize for SQL` → `Write Resolution Path` → `Trigger Tele Rehab`
 
 ---
 
@@ -349,14 +359,14 @@ See `todo.md` for the full 13-step end-to-end test curl sequence.
 
 | # | Issue | Status |
 |---|---|---|
-| 1 | Bedrock SigV4 signing | ✅ Fixed — manual SigV4 Code node |
+| 1 | Bedrock SigV4 signing | ✅ Fixed — Lambda proxy (`case-analysis-bedrock`), no SigV4 in n8n |
 | 2 | n8n Wait node bug | Workaround — two-execution handoff |
-| 3 | Razorpay payment links | Mocked — KYC needed |
+| 3 | Razorpay payment links | ✅ Fixed — real Razorpay links in all 3 workflows |
 | 4 | Field agent app backend | Stub — no backend yet |
-| 5 | Workflow auto-chaining | Partial — some steps still manual |
+| 5 | Workflow auto-chaining | Partial — 2 gaps remain (OCR→field, tele→next cycle) |
 | 6 | Textract vs Rekognition | ✅ Fixed — using Rekognition |
 | 7 | ngrok URL management | Workaround — update `$vars.WEBHOOK_URL` |
-| 8 | Sarvam AI live test | Untested end-to-end with real call |
+| 8 | Sarvam AI live test | ✅ Fixed — E2E verified with real call + S3 recording |
 
 ---
 

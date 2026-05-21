@@ -535,7 +535,8 @@ PowerShell: python scripts/activate_workflows.py
 | `python scripts/fix_workflow_ids.py` | PowerShell | Updates Execute Workflow node IDs | Must run after every fresh import |
 | `python scripts/activate_workflows.py` | PowerShell | Publishes all workflows in dependency order | n8n 2.x: Publish = Activate |
 | `python scripts/setup_aws.py` | PowerShell | Creates S3 bucket + checks Bedrock | Requires `pip install boto3` |
-| `python scripts/deploy_lambda.py` | PowerShell | Creates Lambda + API Gateway + API key | Run once after setup_aws.py; prints CASE_ANALYSIS_API_URL and CASE_ANALYSIS_API_KEY |
+| `python scripts/deploy_lambda.py` | PowerShell | IAM + Lambda + API Gateway + Bedrock prompts (case-analysis + voice-analysis) | Run once; prints all ARNs and URLs |
+| `python scripts/check_lambda_logs.py` | PowerShell | Fetches recent CloudWatch logs for `case-analysis-bedrock` | Useful for debugging S3 upload / Bedrock errors |
 | `python scripts/delete_all_workflows.py` | PowerShell | Deletes all workflows via API | Use when UI only shows Archive |
 
 ---
@@ -592,6 +593,16 @@ PowerShell: python scripts/activate_workflows.py
 | `$env.VAR` only works if var is in docker-compose | n8n doesn't expose all env vars — only those explicitly declared | Add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `TWILIO_PHONE_NUMBER` to docker-compose env block |
 | Razorpay `reference_id` must be unique | API returns 400 if same `reference_id` reused | Append `Date.now()` timestamp: `loan_id + '-' + Date.now()` |
 | Bedrock returns JSON wrapped in markdown fences | Claude wraps responses in ` ```json ``` ` — `json.loads()` fails | Lambda `handler.py` strips fences before parsing |
+| TwiML webhook must be POST not GET | Twilio trial account POSTs to TwiML URL after recipient presses key — GET returns 404 → "application error" | Set `httpMethod: "POST"` on all TwiML webhook nodes |
+| Twilio "application error" after recording | `<Record action>` fires before recording is available — download returns empty | Use `recordingStatusCallback` on `<Record>` verb (fires when ready); `action` just hangs up |
+| `sendBinaryData: true` sends raw body not multipart field | n8n HTTP Request sends binary as raw body, not as a named form field | Use Code node with manual multipart construction + `this.helpers.getBinaryDataBuffer()` |
+| `formBinaryData` parameterType not supported | n8n 2.20.6 doesn't support `parameterType: formBinaryData` in bodyParameters | Use Code node approach above |
+| Twilio `RecordingUrl` has no `.mp3` extension | `urllib.request` gets a redirect/HTML — audio download fails | Append `.mp3` to the URL before downloading |
+| Lambda missing `s3:PutObject` IAM permission | `AccessDenied` when writing to S3 — fails silently in handler | Add `s3:PutObject` to `bedrock_invoke_policy.json` and redeploy |
+| Single quotes in AI output break SQL templates | Claude explanations contain apostrophes like `'seized'` — breaks `{{ $json.field }}` interpolation | Add `Sanitize for SQL` Code node (`v => v.replace(/'/g, "''")`) before every Postgres write |
+| Call-level recording captures IVR + customer | `RecordingStatusCallback` on the call records everything including the bot's voice — confuses Claude | Use `recordingStatusCallback` on `<Record>` verb instead (customer-only audio) |
+| Polly.Aditi requires paid Twilio account | Trial accounts only support Alice/man/woman | Use `voice="alice"` with `E M I` spacing for letter-by-letter pronunciation |
+| `docker compose restart` doesn't pick up new env vars | Restart reuses container config — new vars in docker-compose.yml are ignored | Always use `docker compose up -d` after editing docker-compose.yml |
 
 ---
 
