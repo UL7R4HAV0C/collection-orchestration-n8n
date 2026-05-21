@@ -202,7 +202,7 @@ Creates the S3 bucket for OCR screenshots and verifies Bedrock model access.
 PowerShell: python scripts/setup_aws.py
 ```
 
-Note the bucket name printed at the end (e.g. `collections-ocr-<AWS_ACCOUNT_ID>`).
+Note the bucket name printed at the end (e.g. `your-collections-bucket`).
 This bucket name is already hardcoded in `wf_ocr_screenshot` — no manual update needed if
 your account ID matches `AWS_ACCOUNT_ID` in `.env`.
 
@@ -558,7 +558,7 @@ PowerShell: python scripts/activate_workflows.py
 | PostgreSQL state machine | ✅ Real | All 13 steps tracked in DB |
 | Twilio SMS | ✅ Real | Bounce alerts, supervisor SMS, tele briefs |
 | Twilio voice calls | ✅ Real | Outbound calls → Twilio records → Sarvam AI transcribes |
-| AWS S3 upload | ✅ Real | Bucket: `collections-ocr-<AWS_ACCOUNT_ID>` |
+| AWS S3 upload | ✅ Real | Bucket: `your-collections-bucket` |
 | AWS Rekognition OCR | ✅ Real | Replaced Textract (not available in ap-south-1) |
 | AWS Bedrock Claude | ✅ Real | `global.anthropic.claude-sonnet-4-6` via Lambda proxy (`case-analysis-bedrock`) — no SigV4 in n8n |
 | Sarvam AI voice STT | ✅ Real | Saaras v3 — mock bypass available via `"RecordingUrl":"mock"` in curl |

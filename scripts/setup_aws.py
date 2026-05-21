@@ -21,7 +21,7 @@ from botocore.exceptions import ClientError
 # ── Config ────────────────────────────────────────────────────────────────────
 
 REGION = "ap-south-1"
-BUCKET_SUFFIX = "collections-ocr"
+BUCKET_NAME = "your-collections-bucket"
 BEDROCK_MODEL_ID = "global.anthropic.claude-sonnet-4-6"
 
 
@@ -138,7 +138,7 @@ def main():
         print("Check your AWS credentials are configured.")
         sys.exit(1)
 
-    bucket_name = f"{BUCKET_SUFFIX}-{account_id}"
+    bucket_name = BUCKET_NAME
 
     # S3 setup
     s3 = boto3.client("s3", region_name=REGION)
@@ -159,9 +159,8 @@ def main():
     print(f"Bedrock:    {'✓ Ready' if bedrock_ok else '✗ Needs manual model access enable'}")
     print()
     print("Next steps:")
-    print(f"1. Open wf_ocr_screenshot in n8n UI")
-    print(f"   Replace REPLACE_WITH_BUCKET_NAME with: {bucket_name}")
-    print(f"   (appears in 2 nodes: Upload to S3 + Run Textract OCR)")
+    print(f"1. Add S3_BUCKET={bucket_name} to .env")
+    print(f"   wf_ocr_screenshot reads from $env.S3_BUCKET — no manual node edits needed")
     if not bedrock_ok:
         print()
         print("2. Enable Bedrock model access manually:")

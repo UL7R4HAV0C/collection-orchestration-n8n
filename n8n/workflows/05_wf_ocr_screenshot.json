@@ -203,7 +203,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "const item = $input.first();\nconst loan_id = $('Find Case by Phone').item.json.loan_id;\nconst case_id = $('Find Case by Phone').item.json.case_id;\nconst key = `screenshots/${loan_id}-${Date.now()}.jpg`;\nreturn [{ json: { s3_key: key, loan_id, case_id }, binary: item.binary }];"
+        "jsCode": "const item = $input.first();\nconst loan_id = $('Find Case by Phone').item.json.loan_id;\nconst case_id = $('Find Case by Phone').item.json.case_id;\nconst key = `ocr-screenshots/${loan_id}-${Date.now()}.jpg`;\nreturn [{ json: { s3_key: key, loan_id, case_id }, binary: item.binary }];"
       }
     },
     {
@@ -218,7 +218,7 @@
       "parameters": {
         "resource": "file",
         "operation": "upload",
-        "bucketName": "collections-ocr-<AWS_ACCOUNT_ID>",
+        "bucketName": "={{ $env.S3_BUCKET }}",
         "fileName": "={{ $('Generate S3 Key').item.json.s3_key }}",
         "binaryPropertyName": "data",
         "options": {}
@@ -254,7 +254,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={ \"Image\": { \"S3Object\": { \"Bucket\": \"collections-ocr-<AWS_ACCOUNT_ID>\", \"Name\": \"{{ $('Generate S3 Key').item.json.s3_key }}\" } } }",
+        "body": "={ \"Image\": { \"S3Object\": { \"Bucket\": \"{{ $env.S3_BUCKET }}\", \"Name\": \"{{ $('Generate S3 Key').item.json.s3_key }}\" } } }",
         "options": {},
         "rawContentType": "application/x-amz-json-1.1",
         "sendHeaders": true
