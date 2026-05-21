@@ -470,47 +470,14 @@
     {
       "id": "d4e5f6a7-0004-0004-0004-000000000009",
       "name": "Transcribe with Saaras v3",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         940,
         780
       ],
       "parameters": {
-        "method": "POST",
-        "url": "https://api.sarvam.ai/speech-to-text",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "httpHeaderAuth",
-        "sendBody": true,
-        "contentType": "multipart-form-data",
-        "bodyParameters": {
-          "parameters": [
-            {
-              "parameterType": "formBinaryData",
-              "name": "file",
-              "value": "file"
-            },
-            {
-              "name": "model",
-              "value": "saaras:v3"
-            },
-            {
-              "name": "mode",
-              "value": "transcribe"
-            },
-            {
-              "name": "language_code",
-              "value": "hi-IN"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "TEXsGRlXWRUVht3u",
-          "name": "Voice Bot API (Sarvam AI)"
-        }
+        "jsCode": "const https = require('https');\n\n// Get binary audio from Download Recording\nconst fileBuffer = await this.helpers.getBinaryDataBuffer(0, 'file');\nconst binaryMeta = $input.first().binary && $input.first().binary.file;\nconst mimeType = (binaryMeta && binaryMeta.mimeType) || 'audio/mpeg';\nconst fileName = (binaryMeta && binaryMeta.fileName) || 'recording.mp3';\n\nconst apiKey = $env.SARVAM_API_KEY;\nif (!apiKey) throw new Error('SARVAM_API_KEY not set in docker-compose env');\n\n// Build proper multipart/form-data with field named 'file'\nconst boundary = '----FormBoundary' + Date.now().toString(16);\nconst CRLF = '\\r\\n';\nconst parts = [];\nfor (const [name, value] of [['model','saaras:v3'],['language_code','hi-IN'],['mode','transcribe']]) {\n  parts.push(Buffer.from(`--${boundary}${CRLF}Content-Disposition: form-data; name=\"${name}\"${CRLF}${CRLF}${value}${CRLF}`));\n}\nparts.push(Buffer.from(`--${boundary}${CRLF}Content-Disposition: form-data; name=\"file\"; filename=\"${fileName}\"${CRLF}Content-Type: ${mimeType}${CRLF}${CRLF}`));\nparts.push(fileBuffer);\nparts.push(Buffer.from(`${CRLF}--${boundary}--${CRLF}`));\nconst body = Buffer.concat(parts);\n\nconst result = await new Promise((resolve, reject) => {\n  const req = https.request({\n    hostname: 'api.sarvam.ai',\n    path: '/speech-to-text',\n    method: 'POST',\n    headers: {\n      'api-subscription-key': apiKey,\n      'Content-Type': `multipart/form-data; boundary=${boundary}`,\n      'Content-Length': body.length\n    }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => {\n      try { resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) }); }\n      catch(e) { resolve({ status: res.statusCode, body: {} }); }\n    });\n  });\n  req.on('error', reject);\n  req.write(body);\n  req.end();\n});\n\nif (result.status !== 200) throw new Error(`Sarvam AI ${result.status}: ${JSON.stringify(result.body)}`);\n\nconst transcript = result.body.transcript || result.body.text || '';\nconst wh = $('Voice Outcome Webhook').first().json;\nconst loan_id = (wh.query && wh.query.loan_id) || (wh.body && wh.body.loan_id) || '';\nreturn [{ json: { transcript, loan_id } }];"
       }
     }
   ],
