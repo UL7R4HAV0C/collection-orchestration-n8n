@@ -19,7 +19,7 @@ Read the notes — they will save you time.
 | **Sarvam AI** | Voice speech-to-text | [dashboard.sarvam.ai](https://dashboard.sarvam.ai) | ✅ Free tier |
 | **AWS** | S3 + Rekognition OCR + Bedrock Claude | [aws.amazon.com](https://aws.amazon.com) | ⚠️ Pay-as-you-go |
 | **ngrok** | Expose local n8n to internet for webhooks | [dashboard.ngrok.com](https://dashboard.ngrok.com) | ✅ Free tier |
-| **Razorpay** | Payment links (optional — currently mocked) | [razorpay.com](https://razorpay.com) | ✅ Test mode |
+| **Razorpay** | Payment links | [razorpay.com](https://razorpay.com) | ✅ Test mode (no KYC needed) |
 
 ### Software Required
 
@@ -94,9 +94,17 @@ AWS_ACCOUNT_ID=xxxxxxxxxxxx
 AWS_ACCESS_KEY_ID=AKIAxxxxxxxxxxxxxxxx
 AWS_SECRET_ACCESS_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
-# Razorpay — optional, leave blank to skip (currently mocked in workflows)
-RAZORPAY_KEY_ID=
-RAZORPAY_KEY_SECRET=
+# Razorpay — test mode keys (Dashboard → Settings → API Keys → Generate Test Key)
+# Test mode (rzp_test_*) works immediately after signup, no KYC required
+RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxxxxxx
+RAZORPAY_KEY_SECRET=xxxxxxxxxxxxxxxxxxxxxxxx
+
+# Demo customer — all SMS/voice/WhatsApp goes to this number
+DEMO_CUSTOMER_PHONE=+91xxxxxxxxxx
+
+# Lambda case analysis proxy — filled in after running deploy_lambda.py (Step 6.5)
+CASE_ANALYSIS_API_URL=
+CASE_ANALYSIS_API_KEY=
 ```
 
 > **Twilio number clarification:** `TWILIO_PHONE_NUMBER` is your Twilio-assigned number
@@ -216,9 +224,21 @@ your account ID matches `AWS_ACCOUNT_ID` in `.env`.
 PowerShell: python scripts/deploy_lambda.py
 ```
 
-Copy the printed `CASE_ANALYSIS_API_URL` and `CASE_ANALYSIS_API_KEY` into `.env`.
+The script creates the IAM role, Lambda function, API Gateway, usage plan, and API key in one shot. Example output:
+```
++ IAM role created: case-analysis-bedrock-role
++ Lambda created: case-analysis-bedrock
++ API Gateway created: collections-api
++ Deployed to stage: prod
++ API key created
 
-Also set `CASE_ANALYSIS_API_URL` in n8n UI → **Settings → Variables** (same as `WEBHOOK_URL`).
+CASE_ANALYSIS_API_URL=https://xxxx.execute-api.ap-south-1.amazonaws.com/prod/analyze
+CASE_ANALYSIS_API_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+Copy both values into `.env`. Then run `setup_n8n.py` (Step 8) — it will set `CASE_ANALYSIS_API_URL` as an n8n variable automatically via the DB fallback.
+
+> **Bedrock IAM policy note:** The model `global.anthropic.claude-sonnet-4-6` is a **global inference profile**, not a foundation model. Its ARN doesn't match `arn:aws:bedrock:ap-south-1::foundation-model/*`. The `bedrock_invoke_policy.json` uses `"Resource": "*"` to cover inference profiles — this is correct and intentional.
 
 ---
 
@@ -253,15 +273,19 @@ PowerShell: python scripts/setup_n8n.py
 
 This script runs 3 steps:
 
-**Step 1 — n8n Variables** (will always show a warning — this is expected):
+**Step 1 — n8n Variables** (community edition blocks the API — script falls back to DB):
+
+The `/api/v1/variables` endpoint returns HTTP 403 on community edition. The script detects this and falls back to a direct `INSERT` into n8n's PostgreSQL `variables` table. You will see:
 ```
-⚠️  Could not fetch variables (HTTP 403: Your license does not allow for feat:variables)
+⚠️  Variables API blocked (HTTP 403) — falling back to DB insert
+✓  Variable WEBHOOK_URL set via DB
+✓  Variable CASE_ANALYSIS_API_URL set via DB
 ```
-n8n Variables are a paid feature. Community edition does not support them.
-The Bedrock SigV4 Code node in `wf_case_analysis` reads `process.env.AWS_ACCESS_KEY_ID`
-and `process.env.AWS_SECRET_ACCESS_KEY` instead (passed via `docker-compose.yml`).
-`N8N_BLOCK_ENV_ACCESS_IN_NODE=false` is set in docker-compose to allow this.
-**Ignore this warning and continue.**
+This is expected and correct. After the script runs, restart n8n once so it picks up the new variables:
+```bash
+# Git Bash
+docker compose restart n8n
+```
 
 **Step 2 — Create credentials:**
 Creates credentials in n8n from your `.env` values. Expected result:
@@ -270,7 +294,8 @@ Creates credentials in n8n from your `.env` values. Expected result:
 ✓  Collections Twilio — created / already exists
 ✓  Voice Bot API (Sarvam AI) — created / already exists
 ✓  Collections AWS — created / already exists
-⚠️  Collections Razorpay — skipped (no keys in .env)
+✓  Collections Razorpay — created / already exists
+✓  Case Analysis API Key — created / already exists
 ```
 
 > **If credentials fail with schema validation errors (HTTP 400):**
@@ -536,9 +561,9 @@ PowerShell: python scripts/activate_workflows.py
 | Twilio voice calls | ✅ Real | Outbound calls → Twilio records → Sarvam AI transcribes |
 | AWS S3 upload | ✅ Real | Bucket: `collections-ocr-<AWS_ACCOUNT_ID>` |
 | AWS Rekognition OCR | ✅ Real | Replaced Textract (not available in ap-south-1) |
-| AWS Bedrock Claude | ✅ Real | `global.anthropic.claude-sonnet-4-6` via manual SigV4 Code node |
+| AWS Bedrock Claude | ✅ Real | `global.anthropic.claude-sonnet-4-6` via Lambda proxy (`case-analysis-bedrock`) — no SigV4 in n8n |
 | Sarvam AI voice STT | ✅ Real | Saaras v3 — mock bypass available via `"RecordingUrl":"mock"` in curl |
-| Razorpay payment links | ❌ Mocked | Returns `https://pay.example.com/mock-link` — KYC required for real keys |
+| Razorpay payment links | ✅ Real | Test mode keys (`rzp_test_*`) — real `rzp.io/...` link confirmed via Twilio SMS |
 | Field agent app | ❌ Stub | `POST http://field-agent-app-backend/api/dispatch` silently fails (no backend) |
 | Supervisor Wait node | ❌ Removed | n8n 2.20.6 bug with webhook-waiting URLs in sub-workflows |
 | WhatsApp receipts | ⚠️ Partial | Twilio WhatsApp sandbox — recipient must opt-in by messaging sandbox number first |
@@ -553,15 +578,21 @@ PowerShell: python scripts/activate_workflows.py
 | n8n UI has no Delete button for workflows | Only shows "Archive" | Use `python scripts/delete_all_workflows.py` |
 | n8n 2.x has no toggle/active switch | Workflows have a "Publish" button instead | Use `python scripts/activate_workflows.py` |
 | Activation fails with "not published" error | Execute Workflow nodes have stale IDs from previous import | Run `fix_workflow_ids.py` → `import.sh` → `activate_workflows.py` |
-| `setup_n8n.py` Step 1 always warns | n8n Variables are a paid feature (HTTP 403) | Expected — ignore. AWS keys use `process.env` via docker-compose instead |
+| `setup_n8n.py` Step 1 uses DB fallback | n8n Variables API returns HTTP 403 on community edition | Script auto-falls back to direct Postgres INSERT — restart n8n after first run |
 | Credential API creation fails with HTTP 400 | n8n schema validation requires more fields than we send | Create Postgres, Twilio, AWS credentials manually in n8n UI |
 | ngrok URL changes every restart | Free plan, no fixed URL | Update `WEBHOOK_URL` in both `.env` and n8n Settings → Variables |
 | `ngrok config edit` fails in Git Bash | Exit 126 — Git Bash can't launch Notepad via the command | Edit `%APPDATA%\Local\ngrok\ngrok.yml` directly |
 | `jq` not found in Git Bash | `jq` is not installed on Windows | `import.sh` now uses Python instead |
 | Python uses cp1252 encoding on Windows | UnicodeDecodeError on JSON files with em-dashes | All scripts now use `encoding='utf-8'` explicitly |
 | `/tmp/` paths don't work with Windows Python | FileNotFoundError | Scripts now use local `.n8n_tmp_*` files instead |
-| Bedrock SigV4 service name wrong | n8n HTTP Request node signs as `bedrock-runtime`, AWS expects `bedrock` | `wf_case_analysis` uses a Code node with manual SigV4 signing |
+| Bedrock SigV4 service name bug | n8n HTTP Request signed as `bedrock-runtime`, AWS expected `bedrock` | Replaced Code node with Lambda proxy — no SigV4 in n8n at all |
 | AWS Textract not in ap-south-1 | UnknownOperationException | Replaced with AWS Rekognition `DetectText` |
+| Razorpay `httpBasicAuth` credential doesn't apply auth header | n8n predefined credential type doesn't attach Authorization in HTTP Request nodes | Use Code node with manual `Buffer.from(key+':'+secret).toString('base64')` |
+| `require('https')` blocked in n8n Code node | Sandbox blocks Node built-ins by default | Add `NODE_FUNCTION_ALLOW_BUILTIN=https,crypto` to docker-compose n8n env |
+| `process.env` blocked in Code node | n8n sandbox blocks direct env access | Use `$env.VAR_NAME` instead — but the var must also be in docker-compose env block |
+| `$env.VAR` only works if var is in docker-compose | n8n doesn't expose all env vars — only those explicitly declared | Add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `TWILIO_PHONE_NUMBER` to docker-compose env block |
+| Razorpay `reference_id` must be unique | API returns 400 if same `reference_id` reused | Append `Date.now()` timestamp: `loan_id + '-' + Date.now()` |
+| Bedrock returns JSON wrapped in markdown fences | Claude wraps responses in ` ```json ``` ` — `json.loads()` fails | Lambda `handler.py` strips fences before parsing |
 
 ---
 

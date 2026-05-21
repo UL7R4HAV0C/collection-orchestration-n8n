@@ -46,65 +46,65 @@ n8n/workflows/*.json             ← The built artifacts
 
 ---
 
-## ⏰ Pick Up Here Tomorrow (2026-05-13)
+## ⏰ Pick Up Here (2026-05-21)
 
-### Step 1 — Set up the 3 credentials you already have (n8n UI → Settings → Credentials)
+### What was fully verified last session (2026-05-20)
 
-| Credential | Type | Key values |
-|---|---|---|
-| `Collections Postgres` | Postgres | Host: `postgres`, Port: `5432`, DB: `n8n`, User/Pass from `.env` |
-| `Collections AWS` | AWS | Region: `ap-south-1`, your Access Key + Secret |
-| `Voice Bot API (Sarvam AI)` | Header Auth | Header: `api-subscription-key`, Value: your Sarvam AI key |
+| Step | Result |
+|---|---|
+| NACH bounce → wf_bounce_detection → `BOUNCED` | ✅ curl → ngrok → DB confirmed |
+| Razorpay payment link created (`rzp.io/...`) | ✅ Real link received via Twilio SMS on phone |
+| `field-collected` → wf_case_analysis → Lambda → Bedrock | ✅ `ai_resolution_path = NACH_REREGISTER` in DB |
+| `ai_case_summary` clean (no markdown fences) | ✅ After handler.py stripping fix |
+| `emandate-submitted` → `NACH_REREGISTERED` | ✅ DB confirmed |
+| `nach-success` → `CLOSED` | ✅ `risk_priority=NORMAL`, `delinquency_flag=false` |
 
-### Step 2 — Run the credential assignment script
+### What still needs testing
 
-```
-PowerShell: python scripts/assign_credentials.py
-```
+**Priority 1 — Voice bot (Step 5)**
 
-This auto-wires all 11 workflows to the credentials above.
+The voice bot flow has never been run end-to-end with a real call. To test:
+- Either wait for the 9 AM daily schedule to fire (requires `bounce_date = yesterday` in DB)
+- Or manually trigger `wf_voice_bot_bounce` with `{"loan_id":"LOAN-PK-2024-001"}` via n8n UI
 
-### Step 3 — Sign up for Twilio + Razorpay (free, ~25 min total)
-
-**Twilio** ([twilio.com](https://twilio.com)):
-- Free trial, no card needed, ~$15 credit included
-- Get a trial phone number (for SMS + voice calls)
-- WhatsApp: Messaging → Try it out → Send a WhatsApp message (Sandbox, no approval needed)
-- Then add `Collections Twilio` credential in n8n (Account SID + Auth Token)
-
-**Razorpay** ([razorpay.com](https://razorpay.com)):
-- Free account, use Test Mode keys (`rzp_test_...`) — no real money
-- Dashboard → Settings → API Keys → Generate Test Key
-- Then add `Collections Razorpay` credential in n8n (HTTP Basic Auth: Key ID as user, Secret as password)
-
-### Step 4 — Run assign_credentials.py again
-
-After adding Twilio + Razorpay credentials, run the script once more to wire them to the remaining nodes.
-
-### Step 5 — Run the AWS setup script (boto3)
-
-Creates the S3 bucket for OCR screenshots, blocks public access, sets lifecycle policy, and checks Bedrock model access.
-
-```
-PowerShell: python scripts/setup_aws.py
+```bash
+# Git Bash — set bounce_date to yesterday so 9 AM schedule picks it up
+docker compose exec postgres psql -U n8n -d n8n -c "UPDATE case_state SET bounce_date = CURRENT_DATE - INTERVAL '1 day', case_status = 'BOUNCED' WHERE loan_id='LOAN-PK-2024-001';"
 ```
 
-The script prints the bucket name at the end. Then open `wf_ocr_screenshot` in n8n UI and replace `REPLACE_WITH_BUCKET_NAME` in 2 nodes (Upload to S3 + Run Textract OCR).
+**Priority 2 — WhatsApp OCR (Step 6)**
 
-> **Note:** If Bedrock model access isn't enabled, the script will tell you. That one step still needs AWS Console → Bedrock → Model access → ap-south-1 → enable `global.anthropic.claude-sonnet-4-6`.
+Send a bank error screenshot to the Twilio WhatsApp sandbox number. Requires:
+1. WhatsApp sandbox opt-in (send "join <sandbox-word>" to `+14155238886`)
+2. Forward or send a photo of a bank seizure notice to that number
 
-### Step 6 — Fill remaining phone number placeholders in n8n UI
+**Priority 3 — Auto-chaining gaps (Issue #5)**
 
-| Placeholder | Replace with | Workflow |
-|---|---|---|
-| `REPLACE_WITH_TWILIO_NUMBER` | Your Twilio India number | All voice/SMS workflows |
-| `REPLACE_WITH_TWILIO_WHATSAPP_NUMBER` | Your Twilio WhatsApp number | `wf_field_collection`, `wf_next_cycle_monitor` |
-| `REPLACE_WITH_SUPERVISOR_PHONE` | Supervisor's phone number | `wf_field_recommend` |
-| `REPLACE_WITH_TELE_CALLER_PHONE` | Tele-caller's phone number | `wf_tele_rehab` |
+Two links in the chain still require manual curl:
+- After `wf_ocr_screenshot` sets `OCR_CONFIRMED` → needs to auto-trigger `wf_field_recommend`
+- After `wf_tele_rehab` sets `NACH_REREGISTERED` → needs to auto-trigger `wf_next_cycle_monitor`
 
-### Step 7 — First live test
+Fix: add an HTTP Request node at the end of each workflow to POST back to the Orchestrator or directly trigger the next sub-workflow.
 
-Run the test sequence from the **End-to-End Test Sequence** section below.
+**Priority 4 — Full 13-step uninterrupted chain**
+
+Steps 1–4 (bounce), 5 (voice), 6 (OCR), 7–8 (field), 9 (analysis), 10 (tele rehab), 11–13 (next cycle) have never been run as one unbroken sequence.
+
+### Returning session startup
+
+```bash
+# Git Bash — window 1
+docker compose up -d
+
+# Git Bash — window 2 (keep open)
+ngrok http 5679
+```
+
+Update `WEBHOOK_URL` in n8n UI → Settings → Variables if the ngrok URL changed, then:
+
+```
+PowerShell: python scripts/activate_workflows.py
+```
 
 ---
 
@@ -122,21 +122,37 @@ Run the test sequence from the **End-to-End Test Sequence** section below.
 | ngrok tunnel | ✅ Running | Update `.env` WEBHOOK_URL each restart |
 | n8n credentials configured | ✅ Done | Postgres, AWS, Twilio, Sarvam AI, Razorpay |
 
-### ✅ Plan 2: Workflows — DONE (imported to n8n, credentials need assignment)
+### ✅ Plan 2: Workflows — DONE (imported, credentialed, active, partially E2E tested)
 
 | Workflow | File | n8n ID | Status |
 |---|---|---|---|
-| Orchestrator | `00_orchestrator.json` | `C96gREOfTCpqLCgU` | ✅ Imported |
-| wf_pre_due_sms | `01_wf_pre_due_sms.json` | `dcSCZt3CWMUDtjM7` | ✅ Imported |
-| wf_pre_due_voice | `02_wf_pre_due_voice.json` | `EpsXK7ryZNAM1fW5` | ✅ Imported |
-| wf_bounce_detection | `03_wf_bounce_detection.json` | `Kj1juYdaVnUVbdZs` | ✅ Imported |
-| wf_voice_bot_bounce | `04_wf_voice_bot_bounce.json` | `zRRUH2iHZbjHT0vu` | ✅ Imported |
-| wf_ocr_screenshot | `05_wf_ocr_screenshot.json` | `60DImtj9LWO1OcdU` | ✅ Imported |
-| wf_field_recommend | `06_wf_field_recommend.json` | `tmWaX2dsOl8EpCUg` | ✅ Imported |
-| wf_field_collection | `07_wf_field_collection.json` | `TR9yruC9BOI2QIVF` | ✅ Imported |
-| wf_case_analysis | `08_wf_case_analysis.json` | `eTsbTJ8avBu5C05v` | ✅ Imported |
-| wf_tele_rehab | `09_wf_tele_rehab.json` | `SEn8XBdGgnBXeqOp` | ✅ Imported |
-| wf_next_cycle_monitor | `10_wf_next_cycle_monitor.json` | `vnTGXdSRRaqfC3a5` | ✅ Imported |
+| Orchestrator | `00_orchestrator.json` | `C96gREOfTCpqLCgU` | ✅ Active |
+| wf_pre_due_sms | `01_wf_pre_due_sms.json` | `dcSCZt3CWMUDtjM7` | ✅ Active |
+| wf_pre_due_voice | `02_wf_pre_due_voice.json` | `EpsXK7ryZNAM1fW5` | ✅ Active |
+| wf_bounce_detection | `03_wf_bounce_detection.json` | `Kj1juYdaVnUVbdZs` | ✅ E2E tested (real Razorpay link + SMS) |
+| wf_voice_bot_bounce | `04_wf_voice_bot_bounce.json` | `zRRUH2iHZbjHT0vu` | ⏭ Mock-tested only — real call untested |
+| wf_ocr_screenshot | `05_wf_ocr_screenshot.json` | `60DImtj9LWO1OcdU` | ⏭ Untested — needs WhatsApp sandbox opt-in |
+| wf_field_recommend | `06_wf_field_recommend.json` | `tmWaX2dsOl8EpCUg` | ⏭ Untested E2E (supervisor SMS untested on phone) |
+| wf_field_collection | `07_wf_field_collection.json` | `TR9yruC9BOI2QIVF` | ✅ E2E tested via curl |
+| wf_case_analysis | `08_wf_case_analysis.json` | `eTsbTJ8avBu5C05v` | ✅ E2E tested (Lambda → Bedrock → DB) |
+| wf_tele_rehab | `09_wf_tele_rehab.json` | `SEn8XBdGgnBXeqOp` | ✅ E2E tested via curl |
+| wf_next_cycle_monitor | `10_wf_next_cycle_monitor.json` | `vnTGXdSRRaqfC3a5` | ✅ E2E tested (CLOSED, flags cleared) |
+
+### ✅ Plan 3: Lambda Bedrock Proxy — DONE (2026-05-20)
+
+| Component | Status | Notes |
+|---|---|---|
+| `lambda/case_analysis/handler.py` | ✅ Deployed | Python 3.12, calls Bedrock, strips markdown fences |
+| `scripts/deploy_lambda.py` | ✅ Run | IAM role + Lambda + API Gateway + API key created |
+| Lambda URL wired into n8n | ✅ Done | `CASE_ANALYSIS_API_URL` set via DB fallback in `setup_n8n.py` |
+| Bedrock IAM policy | ✅ Fixed | `Resource: "*"` — inference profile ARN needed wildcard |
+
+### ✅ Plan 4: Razorpay Payment Links — DONE (2026-05-20)
+
+| Component | Status | Notes |
+|---|---|---|
+| Razorpay test account | ✅ Created | Test keys, no KYC needed |
+| `wf_bounce_detection` payment link node | ✅ Live | Code node with manual Base64 auth; real `rzp.io/...` link confirmed on phone |
 
 ---
 
