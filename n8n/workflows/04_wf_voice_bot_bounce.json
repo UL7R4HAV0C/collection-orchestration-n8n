@@ -269,6 +269,16 @@
       }
     },
     {
+      "id": "d4e5f6a7-0004-0004-0004-000000000034",
+      "name": "Sanitize for SQL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [990, 660],
+      "parameters": {
+        "jsCode": "const s = v => (v || '').replace(/'/g, \"''\");\nconst j = $json;\nreturn [{ json: {\n  loan_id:     s(j.loan_id),\n  reason_code: s(j.reason_code),\n  transcript:  s(j.transcript),\n  s3_url:      s(j.s3_url),\n  confidence:  s(j.confidence),\n  explanation: s(j.explanation)\n} }];"
+      }
+    },
+    {
       "id": "d4e5f6a7-0004-0004-0004-000000000011",
       "name": "Write Reason Code",
       "type": "n8n-nodes-base.postgres",
@@ -560,6 +570,17 @@
       ]
     },
     "LLM Reason Analysis": {
+      "main": [
+        [
+          {
+            "node": "Sanitize for SQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize for SQL": {
       "main": [
         [
           {
