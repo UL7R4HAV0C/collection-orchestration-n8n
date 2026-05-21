@@ -203,7 +203,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "const item = $input.first();\nconst loan_id = $('Find Case by Phone').item.json.loan_id;\nconst case_id = $('Find Case by Phone').item.json.case_id;\nconst key = `ocr-screenshots/${loan_id}-${Date.now()}.jpg`;\nreturn [{ json: { s3_key: key, loan_id, case_id }, binary: item.binary }];"
+        "jsCode": "const item = $input.first();\nconst loan_id = $('Find Case by Phone').item.json.loan_id;\nconst case_id = $('Find Case by Phone').item.json.case_id;\nconst key = `ocr/screenshots/${loan_id}-${Date.now()}.jpg`;\nreturn [{ json: { s3_key: key, loan_id, case_id }, binary: item.binary }];"
       }
     },
     {

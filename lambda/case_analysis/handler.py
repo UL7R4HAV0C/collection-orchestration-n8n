@@ -95,7 +95,7 @@ def _upload_recording_to_s3(recording_url, loan_id):
         with urllib.request.urlopen(req, timeout=15) as r:
             audio_data = r.read()
 
-        key = f'voice-recordings/{loan_id}/{datetime.utcnow().strftime("%Y-%m-%d-%H%M%S")}.mp3'
+        key = f'voice/recordings/{loan_id}/{datetime.utcnow().strftime("%Y-%m-%d-%H%M%S")}.mp3'
         _s3.put_object(Bucket=S3_BUCKET, Key=key, Body=audio_data, ContentType='audio/mpeg')
         return f's3://{S3_BUCKET}/{key}'
     except Exception as e:
