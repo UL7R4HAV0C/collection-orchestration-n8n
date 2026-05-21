@@ -172,8 +172,25 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "voice-outcome",
-        "responseMode": "lastNode",
+        "responseMode": "responseNode",
         "options": {}
+      }
+    },
+    {
+      "id": "d4e5f6a7-0004-0004-0004-000000000031",
+      "name": "Respond to Twilio",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [480, 660],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say voice=\"alice\" language=\"en-IN\">Thank you for letting us know. We will follow up shortly.</Say><Hangup/></Response>",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [{"name": "Content-Type", "value": "application/xml"}]
+          }
+        }
       }
     },
     {
@@ -520,6 +537,17 @@
       ]
     },
     "Voice Outcome Webhook": {
+      "main": [
+        [
+          {
+            "node": "Respond to Twilio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Twilio": {
       "main": [
         [
           {
