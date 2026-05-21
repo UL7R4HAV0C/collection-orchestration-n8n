@@ -73,19 +73,7 @@
             },
             {
               "name": "Record",
-              "value": "true"
-            },
-            {
-              "name": "RecordingStatusCallback",
-              "value": "={{ $vars.WEBHOOK_URL }}/webhook/voice-outcome?loan_id={{ $json.loan_id }}"
-            },
-            {
-              "name": "RecordingStatusCallbackMethod",
-              "value": "POST"
-            },
-            {
-              "name": "RecordingStatusCallbackEvent",
-              "value": "completed"
+              "value": "false"
             }
           ]
         },
@@ -174,7 +162,7 @@
         420
       ],
       "parameters": {
-        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\n\n// action fires immediately when recording ends — just hangup.\n// RecordingStatusCallback (set on the call) fires when recording is ready to download.\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your E M I could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\" action=\"' + webhookUrl + '/webhook/twiml/recording-done\" method=\"POST\" />' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
+        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\nconst loanId = ($json.query && $json.query.loan_id) || '';\n\n// recordingStatusCallback on <Record> fires when the customer's recording\n// (after the beep only) is ready to download — not the full call.\n// action fires immediately on hang-up — just returns a clean hangup.\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your E M I could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\"' +\n    ' action=\"' + webhookUrl + '/webhook/twiml/recording-done\" method=\"POST\"' +\n    ' recordingStatusCallback=\"' + webhookUrl + '/webhook/voice-outcome?loan_id=' + loanId + '\"' +\n    ' recordingStatusCallbackMethod=\"POST\"' +\n    ' recordingStatusCallbackEvent=\"completed\"' +\n  ' />' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
       }
     },
     {
