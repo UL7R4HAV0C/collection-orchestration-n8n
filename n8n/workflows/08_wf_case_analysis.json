@@ -34,15 +34,30 @@
     },
     {
       "id": "b8c9d0e1-0008-0008-0008-000000000003",
-      "name": "Build Bedrock Prompt",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "name": "Build Case Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
       "position": [
         710,
         300
       ],
       "parameters": {
-        "jsCode": "const c = $input.first().json;\n\nconst systemPrompt = 'You are an AI collections case analyst for an Indian lending company. Analyze the collections case and determine the best resolution path. Respond ONLY with valid JSON, no other text.';\n\nconst userPrompt = `Analyze this case:\\n\\nLOAN: ${c.loan_id} | Customer: ${c.customer_name}\\nNACH Return: ${c.nach_return_code}\\nCustomer Reason: ${c.reason_code}\\nOCR Evidence: ${c.ocr_extracted_text}\\nBank: ${c.ocr_bank_detected} | Classification: ${c.ocr_classification} | Confidence: ${c.ocr_confidence}\\nVoice Summary: ${c.voice_call_summary}\\nPayment Recovered: ${c.field_status === 'COLLECTED' ? 'Yes via field agent, receipt ' + c.field_receipt_number : 'No'}\\n\\nRespond with JSON:\\n{\\n  \"resolution_path\": \"NACH_REREGISTER\" or \"LEGAL_ACTION\" or \"PAYMENT_PLAN\" or \"MANUAL_REVIEW\",\\n  \"case_summary\": \"max 200 word summary\",\\n  \"tele_brief\": \"max 100 word brief for tele-caller\",\\n  \"priority\": \"HIGH\" or \"MEDIUM\" or \"LOW\"\\n}`;\n\nreturn [{\n  json: {\n    loan_id: c.loan_id,\n    system_prompt: systemPrompt,\n    user_prompt: userPrompt\n  }\n}];"
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            { "id": "1", "name": "loan_id",           "value": "={{ $json.loan_id }}",           "type": "string" },
+            { "id": "2", "name": "customer_name",      "value": "={{ $json.customer_name }}",      "type": "string" },
+            { "id": "3", "name": "nach_return_code",   "value": "={{ $json.nach_return_code }}",   "type": "string" },
+            { "id": "4", "name": "reason_code",        "value": "={{ $json.reason_code }}",        "type": "string" },
+            { "id": "5", "name": "ocr_extracted_text", "value": "={{ $json.ocr_extracted_text }}", "type": "string" },
+            { "id": "6", "name": "ocr_bank_detected",  "value": "={{ $json.ocr_bank_detected }}",  "type": "string" },
+            { "id": "7", "name": "ocr_classification", "value": "={{ $json.ocr_classification }}", "type": "string" },
+            { "id": "8", "name": "ocr_confidence",     "value": "={{ $json.ocr_confidence }}",     "type": "string" },
+            { "id": "9", "name": "voice_call_summary", "value": "={{ $json.voice_call_summary }}", "type": "string" },
+            { "id": "10", "name": "payment_recovered", "value": "={{ $json.field_status === 'COLLECTED' ? 'Yes - field agent collected, receipt ' + $json.field_receipt_number : 'No' }}", "type": "string" }
+          ]
+        },
+        "options": {}
       }
     },
     {
@@ -63,18 +78,16 @@
         "contentType": "json",
         "bodyParameters": {
           "parameters": [
-            {
-              "name": "loan_id",
-              "value": "={{ $json.loan_id }}"
-            },
-            {
-              "name": "system_prompt",
-              "value": "={{ $json.system_prompt }}"
-            },
-            {
-              "name": "user_prompt",
-              "value": "={{ $json.user_prompt }}"
-            }
+            { "name": "loan_id",           "value": "={{ $json.loan_id }}" },
+            { "name": "customer_name",      "value": "={{ $json.customer_name }}" },
+            { "name": "nach_return_code",   "value": "={{ $json.nach_return_code }}" },
+            { "name": "reason_code",        "value": "={{ $json.reason_code }}" },
+            { "name": "ocr_extracted_text", "value": "={{ $json.ocr_extracted_text }}" },
+            { "name": "ocr_bank_detected",  "value": "={{ $json.ocr_bank_detected }}" },
+            { "name": "ocr_classification", "value": "={{ $json.ocr_classification }}" },
+            { "name": "ocr_confidence",     "value": "={{ $json.ocr_confidence }}" },
+            { "name": "voice_call_summary", "value": "={{ $json.voice_call_summary }}" },
+            { "name": "payment_recovered",  "value": "={{ $json.payment_recovered }}" }
           ]
         },
         "options": {}
@@ -151,14 +164,14 @@
       "main": [
         [
           {
-            "node": "Build Bedrock Prompt",
+            "node": "Build Case Payload",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Build Bedrock Prompt": {
+    "Build Case Payload": {
       "main": [
         [
           {

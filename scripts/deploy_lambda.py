@@ -27,8 +27,10 @@ API_NAME = 'collections-api'
 STAGE_NAME = 'prod'
 
 REPO_ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
-CONFIG_IAM = os.path.join(REPO_ROOT, 'lambda', 'case_analysis', 'config', 'iam')
-HANDLER_PATH = os.path.join(REPO_ROOT, 'lambda', 'case_analysis', 'handler.py')
+LAMBDA_DIR = os.path.join(REPO_ROOT, 'lambda', 'case_analysis')
+CONFIG_IAM = os.path.join(LAMBDA_DIR, 'config', 'iam')
+HANDLER_PATH = os.path.join(LAMBDA_DIR, 'handler.py')
+PROMPT_PATH = os.path.join(LAMBDA_DIR, 'config', 'prompts', 'case-analysis-prompt.json')
 
 
 def load_env():
@@ -56,6 +58,7 @@ def zip_handler():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
         zf.write(HANDLER_PATH, 'handler.py')
+        zf.write(PROMPT_PATH, 'config/prompts/case-analysis-prompt.json')
     buf.seek(0)
     return buf.read()
 
