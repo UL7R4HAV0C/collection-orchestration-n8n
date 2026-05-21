@@ -81,25 +81,35 @@ def _call_claude(system_prompt, user_message):
 def _upload_recording_to_s3(recording_url, loan_id):
     """Download recording from Twilio and upload to S3. Returns s3:// URL or None."""
     if not recording_url or recording_url == 'mock' or not S3_BUCKET:
+        print(f'S3 upload skipped: recording_url={recording_url!r} S3_BUCKET={S3_BUCKET!r}')
         return None
 
     account_sid = os.environ.get('TWILIO_ACCOUNT_SID', '')
     auth_token  = os.environ.get('TWILIO_AUTH_TOKEN', '')
     if not account_sid or not auth_token:
+        print(f'S3 upload skipped: missing Twilio creds (sid={bool(account_sid)} token={bool(auth_token)})')
         return None
 
+    # Twilio RecordingUrl from <Record recordingStatusCallback> has no extension.
+    # Append .mp3 to get audio — without it Twilio returns a redirect to the media file.
+    mp3_url = recording_url if recording_url.endswith('.mp3') else recording_url + '.mp3'
+    print(f'S3 upload: downloading {mp3_url}')
+
     try:
-        req = urllib.request.Request(recording_url)
+        req = urllib.request.Request(mp3_url)
         creds = base64.b64encode(f'{account_sid}:{auth_token}'.encode()).decode()
         req.add_header('Authorization', f'Basic {creds}')
         with urllib.request.urlopen(req, timeout=15) as r:
             audio_data = r.read()
+        print(f'S3 upload: downloaded {len(audio_data)} bytes')
 
         key = f'voice/recordings/{loan_id}/{datetime.utcnow().strftime("%Y-%m-%d-%H%M%S")}.mp3'
         _s3.put_object(Bucket=S3_BUCKET, Key=key, Body=audio_data, ContentType='audio/mpeg')
-        return f's3://{S3_BUCKET}/{key}'
+        s3_url = f's3://{S3_BUCKET}/{key}'
+        print(f'S3 upload: success → {s3_url}')
+        return s3_url
     except Exception as e:
-        print(f'S3 upload failed: {e}')
+        print(f'S3 upload failed: {type(e).__name__}: {e}')
         return None
 
 
