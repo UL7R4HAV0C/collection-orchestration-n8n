@@ -36,13 +36,17 @@ def _fetch_prompt(arn_env_key, version_env_key):
 
 
 def _load_prompts():
-    case = _fetch_prompt('BEDROCK_PROMPT_ARN', 'BEDROCK_PROMPT_VERSION')
+    case = _fetch_prompt('CASE_ANALYSIS_PROMPT_ARN', 'CASE_ANALYSIS_PROMPT_VERSION')
     if case:
         _PROMPTS['case_analysis'] = case
 
     voice = _fetch_prompt('VOICE_ANALYSIS_PROMPT_ARN', 'VOICE_PROMPT_VERSION')
     if voice:
         _PROMPTS['voice_analysis'] = voice
+
+    ocr = _fetch_prompt('OCR_ANALYSIS_PROMPT_ARN', 'OCR_PROMPT_VERSION')
+    if ocr:
+        _PROMPTS['ocr_analysis'] = ocr
 
 
 # Fetch at cold start — cached for the container lifetime.
@@ -174,6 +178,33 @@ def _handle_voice_analysis(body, loan_id):
     })
 
 
+def _handle_ocr_analysis(body, loan_id):
+    prompts = _PROMPTS.get('ocr_analysis')
+    if not prompts:
+        return _response(500, {'error': 'ocr_analysis prompt not loaded'})
+    system_prompt, user_template = prompts
+    ocr_text = body.get('ocr_text', '')
+    user_message = _fill(user_template, {'loan_id': loan_id, 'ocr_text': ocr_text})
+    parsed = _call_claude(system_prompt, user_message)
+
+    if isinstance(parsed, tuple):
+        _, raw = parsed
+        parsed = {
+            'bank_name': 'UNKNOWN',
+            'error_classification': 'Unknown error',
+            'confidence': 0.0,
+            'explanation': raw[:200]
+        }
+
+    return _response(200, {
+        'loan_id':             loan_id,
+        'ocr_bank_detected':   parsed.get('bank_name', 'UNKNOWN'),
+        'ocr_classification':  parsed.get('error_classification', 'Unknown error'),
+        'ocr_confidence':      float(parsed.get('confidence', 0.0)),
+        'explanation':         parsed.get('explanation', '')
+    })
+
+
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 REQUIRED = ['loan_id']
@@ -193,6 +224,8 @@ def lambda_handler(event, context):
     try:
         if prompt_name == 'voice_analysis':
             return _handle_voice_analysis(body, loan_id)
+        elif prompt_name == 'ocr_analysis':
+            return _handle_ocr_analysis(body, loan_id)
         else:
             return _handle_case_analysis(body, loan_id)
     except Exception as e:

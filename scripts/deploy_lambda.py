@@ -7,7 +7,7 @@ and wires the prompt ARN into the Lambda env vars.
 Run from repo root:
   PowerShell: python scripts/deploy_lambda.py
 
-Outputs CASE_ANALYSIS_API_URL, CASE_ANALYSIS_API_KEY, BEDROCK_PROMPT_ARN.
+Outputs CASE_ANALYSIS_API_URL, CASE_ANALYSIS_API_KEY, CASE_ANALYSIS_PROMPT_ARN.
 Add them to .env, then run: python scripts/setup_n8n.py
 """
 
@@ -25,6 +25,7 @@ API_NAME      = 'collections-api'
 STAGE_NAME    = 'prod'
 PROMPT_NAME_CASE  = 'collections-case-analysis'
 PROMPT_NAME_VOICE = 'collections-voice-analysis'
+PROMPT_NAME_OCR   = 'collections-ocr-analysis'
 
 REPO_ROOT    = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
 LAMBDA_DIR   = os.path.join(REPO_ROOT, 'lambda', 'case_analysis')
@@ -32,6 +33,7 @@ CONFIG_IAM   = os.path.join(LAMBDA_DIR, 'config', 'iam')
 HANDLER_PATH = os.path.join(LAMBDA_DIR, 'handler.py')
 PROMPT_PATH_CASE  = os.path.join(LAMBDA_DIR, 'config', 'prompts', 'case-analysis-prompt.json')
 PROMPT_PATH_VOICE = os.path.join(LAMBDA_DIR, 'config', 'prompts', 'voice-analysis-prompt.json')
+PROMPT_PATH_OCR   = os.path.join(LAMBDA_DIR, 'config', 'prompts', 'ocr-analysis-prompt.json')
 
 
 def load_env():
@@ -127,15 +129,16 @@ def deploy_lambda(lam, role_arn, zip_bytes):
     return resp['FunctionArn']
 
 
-def update_lambda_env(lam, env, case_prompt_arn, voice_prompt_arn):
+def update_lambda_env(lam, env, case_prompt_arn, voice_prompt_arn, ocr_prompt_arn):
     fn = lam.get_function_configuration(FunctionName=LAMBDA_NAME)
     env_vars = fn.get('Environment', {}).get('Variables', {})
 
-    env_vars['BEDROCK_PROMPT_ARN']      = case_prompt_arn
+    env_vars['CASE_ANALYSIS_PROMPT_ARN']  = case_prompt_arn
     env_vars['VOICE_ANALYSIS_PROMPT_ARN'] = voice_prompt_arn
-    env_vars['S3_BUCKET']               = env.get('S3_BUCKET', '')
-    env_vars['TWILIO_ACCOUNT_SID']      = env.get('TWILIO_ACCOUNT_SID', '')
-    env_vars['TWILIO_AUTH_TOKEN']       = env.get('TWILIO_AUTH_TOKEN', '')
+    env_vars['OCR_ANALYSIS_PROMPT_ARN']   = ocr_prompt_arn
+    env_vars['S3_BUCKET']                 = env.get('S3_BUCKET', '')
+    env_vars['TWILIO_ACCOUNT_SID']        = env.get('TWILIO_ACCOUNT_SID', '')
+    env_vars['TWILIO_AUTH_TOKEN']         = env.get('TWILIO_AUTH_TOKEN', '')
     # *_VERSION vars omitted — default to DRAFT. Set manually in Lambda console to pin.
 
     lam.update_function_configuration(
@@ -143,7 +146,7 @@ def update_lambda_env(lam, env, case_prompt_arn, voice_prompt_arn):
         Environment={'Variables': env_vars}
     )
     lam.get_waiter('function_updated').wait(FunctionName=LAMBDA_NAME)
-    print(f'  + Lambda env vars set: BEDROCK_PROMPT_ARN, VOICE_ANALYSIS_PROMPT_ARN, S3_BUCKET, TWILIO creds')
+    print(f'  + Lambda env vars set: CASE_ANALYSIS_PROMPT_ARN, VOICE_ANALYSIS_PROMPT_ARN, OCR_ANALYSIS_PROMPT_ARN, S3_BUCKET, TWILIO creds')
 
 
 # ── Bedrock Prompt Management ─────────────────────────────────────────────────
@@ -176,7 +179,8 @@ def _upsert_prompt(agent, name, prompt_path):
 def deploy_bedrock_prompts(agent):
     case_arn,  case_ver  = _upsert_prompt(agent, PROMPT_NAME_CASE,  PROMPT_PATH_CASE)
     voice_arn, voice_ver = _upsert_prompt(agent, PROMPT_NAME_VOICE, PROMPT_PATH_VOICE)
-    return case_arn, case_ver, voice_arn, voice_ver
+    ocr_arn,   ocr_ver   = _upsert_prompt(agent, PROMPT_NAME_OCR,   PROMPT_PATH_OCR)
+    return case_arn, case_ver, voice_arn, voice_ver, ocr_arn, ocr_ver
 
 
 # ── API Gateway ───────────────────────────────────────────────────────────────
@@ -306,13 +310,13 @@ def main():
     print('-' * 50)
     print('Step 4: Bedrock Prompt Management')
     print('-' * 50)
-    case_arn, case_ver, voice_arn, voice_ver = deploy_bedrock_prompts(agent)
+    case_arn, case_ver, voice_arn, voice_ver, ocr_arn, ocr_ver = deploy_bedrock_prompts(agent)
 
     print()
     print('-' * 50)
     print('Step 5: Wire env vars into Lambda')
     print('-' * 50)
-    update_lambda_env(lam, env, case_arn, voice_arn)
+    update_lambda_env(lam, env, case_arn, voice_arn, ocr_arn)
 
     print()
     print('-' * 50)
@@ -320,11 +324,13 @@ def main():
     print('-' * 50)
     print(f'CASE_ANALYSIS_API_URL={api_url}')
     print(f'CASE_ANALYSIS_API_KEY={api_key_value}')
-    print(f'BEDROCK_PROMPT_ARN={case_arn}')
+    print(f'CASE_ANALYSIS_PROMPT_ARN={case_arn}')
     print(f'VOICE_ANALYSIS_PROMPT_ARN={voice_arn}')
+    print(f'OCR_ANALYSIS_PROMPT_ARN={ocr_arn}')
     print()
-    print(f'Rollback case analysis:  set BEDROCK_PROMPT_VERSION={case_ver} in Lambda env vars')
+    print(f'Rollback case analysis:  set CASE_ANALYSIS_PROMPT_VERSION={case_ver} in Lambda env vars')
     print(f'Rollback voice analysis: set VOICE_PROMPT_VERSION={voice_ver} in Lambda env vars')
+    print(f'Rollback OCR analysis:   set OCR_PROMPT_VERSION={ocr_ver} in Lambda env vars')
     print()
     print('Then:')
     print('  1. Set CASE_ANALYSIS_API_URL in n8n Settings -> Variables')

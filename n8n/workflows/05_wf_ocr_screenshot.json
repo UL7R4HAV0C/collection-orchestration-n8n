@@ -6,10 +6,7 @@
       "name": "WhatsApp Inbound",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [
-        250,
-        300
-      ],
+      "position": [250, 300],
       "parameters": {
         "httpMethod": "POST",
         "path": "whatsapp-inbound",
@@ -22,10 +19,7 @@
       "name": "Extract Image URL",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        480,
-        300
-      ],
+      "position": [480, 300],
       "parameters": {
         "jsCode": "const raw = $input.first().json;\nconst body = raw.body || raw;\nconst imageUrl = body.MediaUrl0;\nconst from = (body.From || '').replace('whatsapp:', '');\n\nif (!imageUrl) {\n  return [{ json: { skip: true, phone: from } }];\n}\n\nreturn [{\n  json: {\n    image_url: imageUrl,\n    customer_phone: from,\n    content_type: body.MediaContentType0 || 'image/jpeg'\n  }\n}];"
       }
@@ -35,10 +29,7 @@
       "name": "Has Image?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [
-        710,
-        300
-      ],
+      "position": [710, 300],
       "parameters": {
         "conditions": {
           "options": {
@@ -68,10 +59,7 @@
       "name": "Find Case by Phone",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [
-        940,
-        300
-      ],
+      "position": [940, 300],
       "parameters": {
         "operation": "executeQuery",
         "query": "SELECT id as case_id, loan_id, customer_name FROM case_state WHERE customer_phone = '{{ $json.customer_phone }}' AND case_status = 'REASON_DISCOVERED' ORDER BY created_at DESC LIMIT 1"
@@ -88,10 +76,7 @@
       "name": "Download Screenshot",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        1170,
-        300
-      ],
+      "position": [1170, 300],
       "parameters": {
         "method": "GET",
         "url": "={{ $('Extract Image URL').item.json.image_url }}",
@@ -107,111 +92,11 @@
       "credentials": {}
     },
     {
-      "id": "e5f6a7b8-0005-0005-0005-000000000007",
-      "name": "Parse OCR Result",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1860,
-        300
-      ],
-      "parameters": {
-        "jsCode": "const raw = $input.first().json;\n// Rekognition returns response as a JSON string in raw.data\nconst rekData = typeof raw.data === 'string' ? JSON.parse(raw.data) : raw;\nconst detections = rekData.TextDetections || [];\n\nconst lines = detections\n  .filter(d => d.Type === 'LINE')\n  .map(d => d.DetectedText || '')\n  .join(' ');\n\nconst lineItems = detections.filter(d => d.Type === 'LINE' && d.Confidence);\nconst avgConfidence = lineItems.length > 0\n  ? lineItems.reduce((sum, d) => sum + d.Confidence, 0) / lineItems.length\n  : 0;\n\nconst text = lines.toUpperCase();\nlet bank = 'UNKNOWN';\nif (text.includes('HDFC')) bank = 'HDFC';\nelse if (text.includes('ICICI')) bank = 'ICICI';\nelse if (text.includes('SBI')) bank = 'SBI';\nelse if (text.includes('AXIS')) bank = 'AXIS';\nelse if (text.includes('KOTAK')) bank = 'KOTAK';\n\nlet classification = 'Unknown error';\nif (text.includes('LEGAL HOLD') || text.includes('SEIZED') || text.includes('FROZEN') || text.includes('COURT ORDER') || text.includes('BLOCKED') || text.includes('FROZEN')) {\n  classification = 'Account blocked \u2014 legal hold';\n} else if (text.includes('INSUFFICIENT')) {\n  classification = 'Insufficient funds';\n} else if (text.includes('INVALID') || text.includes('CLOSED')) {\n  classification = 'Invalid or closed account';\n}\n\nreturn [{\n  json: {\n    ocr_extracted_text: lines.substring(0, 1000),\n    ocr_bank_detected: bank,\n    ocr_classification: classification,\n    ocr_confidence: Math.round(avgConfidence) / 100,\n    loan_id: $('Find Case by Phone').item.json.loan_id,\n    case_id: $('Find Case by Phone').item.json.case_id,\n    customer_phone: $('Extract Image URL').item.json.customer_phone\n  }\n}];"
-      }
-    },
-    {
-      "id": "e5f6a7b8-0005-0005-0005-000000000008",
-      "name": "Confidence Check",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        2090,
-        300
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": false,
-            "leftValue": "",
-            "typeValidation": "strict"
-          },
-          "conditions": [
-            {
-              "id": "confidence-check",
-              "leftValue": "={{ $json.ocr_confidence }}",
-              "rightValue": 0,
-              "operator": {
-                "type": "number",
-                "operation": "gte"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "e5f6a7b8-0005-0005-0005-000000000010",
-      "name": "Sanitize for SQL",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [2090, 180],
-      "parameters": {
-        "jsCode": "const s = v => (v || '').replace(/'/g, \"''\");\nconst j = $json;\nreturn [{ json: {\n  loan_id:           s(j.loan_id),\n  ocr_extracted_text: s(j.ocr_extracted_text),\n  ocr_bank_detected:  s(j.ocr_bank_detected),\n  ocr_classification: s(j.ocr_classification),\n  ocr_confidence:     j.ocr_confidence\n} }];"
-      }
-    },
-    {
-      "id": "e5f6a7b8-0005-0005-0005-000000000009",
-      "name": "Write OCR Evidence",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.5,
-      "position": [
-        2320,
-        180
-      ],
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "UPDATE case_state SET ocr_extracted_text = '{{ $json.ocr_extracted_text }}', ocr_bank_detected = '{{ $json.ocr_bank_detected }}', ocr_classification = '{{ $json.ocr_classification }}', ocr_confidence = {{ $json.ocr_confidence }}, case_status = 'OCR_CONFIRMED', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
-      },
-      "credentials": {
-        "postgres": {
-          "id": "1",
-          "name": "Collections Postgres"
-        }
-      }
-    },
-    {
-      "id": "e5f6a7b8-0005-0005-0005-000000000010",
-      "name": "Ask for Clearer Image",
-      "type": "n8n-nodes-base.twilio",
-      "typeVersion": 1,
-      "position": [
-        2320,
-        420
-      ],
-      "parameters": {
-        "operation": "send",
-        "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
-        "to": "=whatsapp:{{ $json.customer_phone }}",
-        "message": "We had trouble reading your screenshot clearly. Could you send a clearer image of the error message? \u2014 Collections Team"
-      },
-      "credentials": {
-        "twilioApi": {
-          "id": "2",
-          "name": "Collections Twilio"
-        }
-      }
-    },
-    {
       "id": "e5f6a7b8-0005-0005-0005-000000000020",
       "name": "Generate S3 Key",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        1170,
-        300
-      ],
+      "position": [1400, 300],
       "parameters": {
         "jsCode": "const item = $input.first();\nconst loan_id = $('Find Case by Phone').item.json.loan_id;\nconst case_id = $('Find Case by Phone').item.json.case_id;\nconst key = `ocr/screenshots/${loan_id}-${Date.now()}.jpg`;\nreturn [{ json: { s3_key: key, loan_id, case_id }, binary: item.binary }];"
       }
@@ -221,10 +106,7 @@
       "name": "Upload to S3",
       "type": "n8n-nodes-base.awsS3",
       "typeVersion": 1,
-      "position": [
-        1400,
-        300
-      ],
+      "position": [1630, 300],
       "parameters": {
         "resource": "file",
         "operation": "upload",
@@ -245,10 +127,7 @@
       "name": "Run Rekognition OCR",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        1630,
-        300
-      ],
+      "position": [1860, 300],
       "parameters": {
         "method": "POST",
         "url": "https://rekognition.ap-south-1.amazonaws.com/",
@@ -275,137 +154,207 @@
           "name": "Collections AWS"
         }
       }
+    },
+    {
+      "id": "e5f6a7b8-0005-0005-0005-000000000007",
+      "name": "Parse OCR Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2090, 300],
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst rekData = typeof raw.data === 'string' ? JSON.parse(raw.data) : raw;\nconst detections = rekData.TextDetections || [];\n\nconst lines = detections\n  .filter(d => d.Type === 'LINE')\n  .map(d => d.DetectedText || '')\n  .join(' ');\n\nconst lineItems = detections.filter(d => d.Type === 'LINE' && d.Confidence);\nconst rekConfidence = lineItems.length > 0\n  ? lineItems.reduce((sum, d) => sum + d.Confidence, 0) / lineItems.length\n  : 0;\n\nreturn [{\n  json: {\n    ocr_extracted_text: lines.substring(0, 2000),\n    rekognition_confidence: Math.round(rekConfidence) / 100,\n    loan_id: $('Find Case by Phone').item.json.loan_id,\n    case_id: $('Find Case by Phone').item.json.case_id,\n    customer_phone: $('Extract Image URL').item.json.customer_phone\n  }\n}];"
+      }
+    },
+    {
+      "id": "e5f6a7b8-0005-0005-0005-000000000030",
+      "name": "LLM OCR Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2320, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $vars.CASE_ANALYSIS_API_URL }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "bodyParameters": {
+          "parameters": [
+            { "name": "loan_id",      "value": "={{ $json.loan_id }}" },
+            { "name": "ocr_text",     "value": "={{ $json.ocr_extracted_text }}" },
+            { "name": "prompt_name",  "value": "ocr_analysis" }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_AFTER_SETUP",
+          "name": "Case Analysis API Key"
+        }
+      }
+    },
+    {
+      "id": "e5f6a7b8-0005-0005-0005-000000000031",
+      "name": "Merge OCR Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2550, 300],
+      "parameters": {
+        "jsCode": "const llm = $input.first().json;\nconst ocr = $('Parse OCR Result').item.json;\n\nreturn [{\n  json: {\n    loan_id:            llm.loan_id || ocr.loan_id,\n    ocr_extracted_text: ocr.ocr_extracted_text,\n    ocr_bank_detected:  llm.ocr_bank_detected || 'UNKNOWN',\n    ocr_classification: llm.ocr_classification || 'Unknown error',\n    ocr_confidence:     typeof llm.ocr_confidence === 'number' ? llm.ocr_confidence : 0,\n    ocr_explanation:    llm.explanation || '',\n    customer_phone:     ocr.customer_phone\n  }\n}];"
+      }
+    },
+    {
+      "id": "e5f6a7b8-0005-0005-0005-000000000008",
+      "name": "Confidence Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2780, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "confidence-check",
+              "leftValue": "={{ $json.ocr_confidence }}",
+              "rightValue": 0.6,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e5f6a7b8-0005-0005-0005-000000000012",
+      "name": "Sanitize for SQL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3010, 180],
+      "parameters": {
+        "jsCode": "const s = v => (v || '').replace(/'/g, \"''\");\nconst j = $json;\nreturn [{ json: {\n  loan_id:            s(j.loan_id),\n  ocr_extracted_text: s(j.ocr_extracted_text),\n  ocr_bank_detected:  s(j.ocr_bank_detected),\n  ocr_classification: s(j.ocr_classification),\n  ocr_confidence:     j.ocr_confidence\n} }];"
+      }
+    },
+    {
+      "id": "e5f6a7b8-0005-0005-0005-000000000009",
+      "name": "Write OCR Evidence",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [3240, 180],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE case_state SET ocr_extracted_text = '{{ $json.ocr_extracted_text }}', ocr_bank_detected = '{{ $json.ocr_bank_detected }}', ocr_classification = '{{ $json.ocr_classification }}', ocr_confidence = {{ $json.ocr_confidence }}, case_status = 'OCR_CONFIRMED', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "e5f6a7b8-0005-0005-0005-000000000040",
+      "name": "Trigger Field Recommend",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [3470, 180],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "Z7p9sDC7gE7QdfZH",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $json.loan_id }}"
+          },
+          "schema": [
+            {"key": "loan_id", "type": "string", "required": true}
+          ]
+        }
+      }
+    },
+    {
+      "id": "e5f6a7b8-0005-0005-0005-000000000013",
+      "name": "Ask for Clearer Image",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [3010, 420],
+      "parameters": {
+        "operation": "send",
+        "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
+        "to": "=whatsapp:{{ $json.customer_phone }}",
+        "message": "We had trouble reading your screenshot clearly. Could you send a clearer image of the error message? — Collections Team"
+      },
+      "credentials": {
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
+      }
     }
   ],
   "connections": {
     "WhatsApp Inbound": {
-      "main": [
-        [
-          {
-            "node": "Extract Image URL",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Extract Image URL", "type": "main", "index": 0}]]
     },
     "Extract Image URL": {
-      "main": [
-        [
-          {
-            "node": "Has Image?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Has Image?", "type": "main", "index": 0}]]
     },
     "Has Image?": {
       "main": [
-        [
-          {
-            "node": "Find Case by Phone",
-            "type": "main",
-            "index": 0
-          }
-        ],
+        [{"node": "Find Case by Phone", "type": "main", "index": 0}],
         []
       ]
     },
     "Find Case by Phone": {
-      "main": [
-        [
-          {
-            "node": "Download Screenshot",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Download Screenshot", "type": "main", "index": 0}]]
     },
     "Download Screenshot": {
-      "main": [
-        [
-          {
-            "node": "Generate S3 Key",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Generate S3 Key", "type": "main", "index": 0}]]
+    },
+    "Generate S3 Key": {
+      "main": [[{"node": "Upload to S3", "type": "main", "index": 0}]]
     },
     "Upload to S3": {
-      "main": [
-        [
-          {
-            "node": "Run Rekognition OCR",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Run Rekognition OCR", "type": "main", "index": 0}]]
+    },
+    "Run Rekognition OCR": {
+      "main": [[{"node": "Parse OCR Result", "type": "main", "index": 0}]]
     },
     "Parse OCR Result": {
-      "main": [
-        [
-          {
-            "node": "Confidence Check",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "LLM OCR Analysis", "type": "main", "index": 0}]]
+    },
+    "LLM OCR Analysis": {
+      "main": [[{"node": "Merge OCR Result", "type": "main", "index": 0}]]
+    },
+    "Merge OCR Result": {
+      "main": [[{"node": "Confidence Check", "type": "main", "index": 0}]]
     },
     "Confidence Check": {
       "main": [
-        [
-          {
-            "node": "Sanitize for SQL",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Ask for Clearer Image",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{"node": "Sanitize for SQL", "type": "main", "index": 0}],
+        [{"node": "Ask for Clearer Image", "type": "main", "index": 0}]
       ]
     },
     "Sanitize for SQL": {
-      "main": [
-        [
-          {
-            "node": "Write OCR Evidence",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Write OCR Evidence", "type": "main", "index": 0}]]
     },
-    "Generate S3 Key": {
-      "main": [
-        [
-          {
-            "node": "Upload to S3",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Run Rekognition OCR": {
-      "main": [
-        [
-          {
-            "node": "Parse OCR Result",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "Write OCR Evidence": {
+      "main": [[{"node": "Trigger Field Recommend", "type": "main", "index": 0}]]
     }
   },
   "settings": {

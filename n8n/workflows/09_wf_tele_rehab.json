@@ -76,6 +76,33 @@
       }
     },
     {
+      "id": "c9d0e1f2-0009-0009-0009-000000000030",
+      "name": "Trigger Next Cycle Monitor",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1400, 300],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "QDUqOkYiXaQ8FWAB",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $('Emandate Submitted Webhook').item.json.query.loan_id }}"
+          },
+          "schema": [
+            {"key": "loan_id", "type": "string", "required": true}
+          ]
+        }
+      }
+    },
+    {
       "id": "c9d0e1f2-0009-0009-0009-000000000020",
       "name": "Emandate Submitted Webhook",
       "type": "n8n-nodes-base.webhook",
@@ -121,6 +148,17 @@
         [
           {
             "node": "Write New NACH Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write New NACH Details": {
+      "main": [
+        [
+          {
+            "node": "Trigger Next Cycle Monitor",
             "type": "main",
             "index": 0
           }
