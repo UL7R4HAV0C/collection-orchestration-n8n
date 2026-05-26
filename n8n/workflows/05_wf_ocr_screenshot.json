@@ -55,6 +55,26 @@
       }
     },
     {
+      "id": "e5f6a7b8-0005-0005-0005-000000000050",
+      "name": "Send Receipt Acknowledgment",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [940, 300],
+      "parameters": {
+        "operation": "send",
+        "from": "whatsapp:+14155238886",
+        "to": "=whatsapp:{{ $json.customer_phone }}",
+        "message": "Screenshot received ✓ Our team is reviewing it and will contact you shortly. — Collections Team"
+      },
+      "credentials": {
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
       "id": "e5f6a7b8-0005-0005-0005-000000000003",
       "name": "Find Case by Phone",
       "type": "n8n-nodes-base.postgres",
@@ -302,7 +322,7 @@
       "position": [3010, 420],
       "parameters": {
         "operation": "send",
-        "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
+        "from": "whatsapp:+14155238886",
         "to": "=whatsapp:{{ $json.customer_phone }}",
         "message": "We had trouble reading your screenshot clearly. Could you send a clearer image of the error message? — Collections Team"
       },
@@ -323,9 +343,12 @@
     },
     "Has Image?": {
       "main": [
-        [{"node": "Find Case by Phone", "type": "main", "index": 0}],
+        [{"node": "Send Receipt Acknowledgment", "type": "main", "index": 0}],
         []
       ]
+    },
+    "Send Receipt Acknowledgment": {
+      "main": [[{"node": "Find Case by Phone", "type": "main", "index": 0}]]
     },
     "Find Case by Phone": {
       "main": [[{"node": "Download Screenshot", "type": "main", "index": 0}]]
