@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from n8n_client import get_executions, get_execution_with_data
+from n8n_client import get_executions, get_execution_with_data, get_workflow_name_map
 from routers.execution import _parse_execution
 
 router = APIRouter()
@@ -8,11 +8,14 @@ router = APIRouter()
 @router.get("/executions")
 async def list_executions():
     try:
-        data = await get_executions(limit=50)
+        data, name_map = await __import__('asyncio').gather(
+            get_executions(limit=50),
+            get_workflow_name_map(),
+        )
         return [
             {
                 "id": e.get("id"),
-                "workflow_name": (e.get("workflowData") or {}).get("name", "?"),
+                "workflow_name": name_map.get(e.get("workflowId", ""), "?"),
                 "status": e.get("status"),
                 "started_at": e.get("startedAt"),
                 "stopped_at": e.get("stoppedAt"),

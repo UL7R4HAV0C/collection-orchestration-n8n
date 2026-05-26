@@ -58,6 +58,19 @@ async def get_execution_with_data(execution_id: int) -> dict:
         return r.json()
 
 
+async def get_workflow_name_map() -> dict[str, str]:
+    """Return {workflow_id: workflow_name} for all workflows in n8n."""
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        r = await client.get(
+            f"{N8N_BASE_URL}/api/v1/workflows",
+            headers={"X-N8N-API-KEY": N8N_API_KEY},
+            params={"limit": 100},
+        )
+        r.raise_for_status()
+        data = r.json()
+        return {w["id"]: w["name"] for w in data.get("data", [])}
+
+
 async def call_n8n_webhook(path: str, params: dict) -> dict:
     """Call an n8n webhook with GET + query params. Returns parsed JSON."""
     async with httpx.AsyncClient(timeout=15.0) as client:
