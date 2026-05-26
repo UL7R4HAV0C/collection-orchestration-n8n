@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from n8n_client import call_n8n_webhook
+from n8n_client import call_n8n_webhook, post_n8n_webhook
 from db import get_pool
 
 router = APIRouter()
@@ -36,13 +36,19 @@ async def trigger_bounce(loan_id: str, body: TriggerBounceBody):
             detail=f"Case is '{row['case_status']}' — can only trigger bounce from PRE_DUE"
         )
     try:
-        result = await call_n8n_webhook(
+        # Step 1: run bounce detection (marks BOUNCED, creates payment link, sends SMS)
+        await post_n8n_webhook(
             "nach-bounce",
             {
                 "loan_id": loan_id,
                 "return_code": body.return_code,
                 "amount": float(row["emi_amount"]),
             },
+        )
+        # Step 2: trigger orchestrator so it routes to voice bot
+        result = await post_n8n_webhook(
+            "orchestrator/nach-bounce",
+            {"loan_id": loan_id},
         )
         return {"success": True, "result": result}
     except Exception as e:

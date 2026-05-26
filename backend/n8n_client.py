@@ -79,3 +79,13 @@ async def call_n8n_webhook(path: str, params: dict) -> dict:
             params=params,
         )
         return r.json()
+
+
+async def post_n8n_webhook(path: str, body: dict) -> dict:
+    """Call an n8n webhook with POST + JSON body. Returns parsed JSON."""
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        r = await client.post(
+            f"{N8N_BASE_URL}/webhook/{path}",
+            json=body,
+        )
+        return r.json()

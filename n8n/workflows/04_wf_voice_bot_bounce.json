@@ -111,7 +111,10 @@
       "name": "Recording Done Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 900],
+      "position": [
+        250,
+        900
+      ],
       "parameters": {
         "httpMethod": "POST",
         "path": "twiml/recording-done",
@@ -124,14 +127,22 @@
       "name": "Hangup TwiML",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [480, 900],
+      "position": [
+        480,
+        900
+      ],
       "parameters": {
         "respondWith": "text",
         "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Hangup/></Response>",
         "options": {
           "responseCode": 200,
           "responseHeaders": {
-            "entries": [{"name": "Content-Type", "value": "application/xml"}]
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/xml"
+              }
+            ]
           }
         }
       }
@@ -162,7 +173,7 @@
         420
       ],
       "parameters": {
-        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\nconst loanId = ($json.query && $json.query.loan_id) || '';\n\n// recordingStatusCallback on <Record> fires when the customer's recording\n// (after the beep only) is ready to download — not the full call.\n// action fires immediately on hang-up — just returns a clean hangup.\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your E M I could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\"' +\n    ' action=\"' + webhookUrl + '/webhook/twiml/recording-done\" method=\"POST\"' +\n    ' recordingStatusCallback=\"' + webhookUrl + '/webhook/voice-outcome?loan_id=' + loanId + '\"' +\n    ' recordingStatusCallbackMethod=\"POST\"' +\n    ' recordingStatusCallbackEvent=\"completed\"' +\n  ' />' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
+        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\nconst loanId = ($json.query && $json.query.loan_id) || '';\n\n// recordingStatusCallback on <Record> fires when the customer's recording\n// (after the beep only) is ready to download \u2014 not the full call.\n// action fires immediately on hang-up \u2014 just returns a clean hangup.\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your E M I could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\"' +\n    ' action=\"' + webhookUrl + '/webhook/twiml/recording-done\" method=\"POST\"' +\n    ' recordingStatusCallback=\"' + webhookUrl + '/webhook/voice-outcome?loan_id=' + loanId + '\"' +\n    ' recordingStatusCallbackMethod=\"POST\"' +\n    ' recordingStatusCallbackEvent=\"completed\"' +\n  ' />' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
       }
     },
     {
@@ -211,14 +222,22 @@
       "name": "Respond to Twilio",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [480, 660],
+      "position": [
+        480,
+        660
+      ],
       "parameters": {
         "respondWith": "text",
         "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say voice=\"alice\" language=\"en-IN\">Thank you for letting us know. We will follow up shortly.</Say><Hangup/></Response>",
         "options": {
           "responseCode": 200,
           "responseHeaders": {
-            "entries": [{"name": "Content-Type", "value": "application/xml"}]
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/xml"
+              }
+            ]
           }
         }
       }
@@ -241,10 +260,22 @@
         "contentType": "json",
         "bodyParameters": {
           "parameters": [
-            { "name": "prompt_name",   "value": "voice_analysis" },
-            { "name": "loan_id",       "value": "={{ ($('Voice Outcome Webhook').item.json.query && $('Voice Outcome Webhook').item.json.query.loan_id) || $json.loan_id || '' }}" },
-            { "name": "transcript",    "value": "={{ $json.transcript || '' }}" },
-            { "name": "recording_url", "value": "={{ (($('Voice Outcome Webhook').item.json.body || $('Voice Outcome Webhook').item.json).RecordingUrl) || '' }}" }
+            {
+              "name": "prompt_name",
+              "value": "voice_analysis"
+            },
+            {
+              "name": "loan_id",
+              "value": "={{ ($('Voice Outcome Webhook').item.json.query && $('Voice Outcome Webhook').item.json.query.loan_id) || $json.loan_id || '' }}"
+            },
+            {
+              "name": "transcript",
+              "value": "={{ $json.transcript || '' }}"
+            },
+            {
+              "name": "recording_url",
+              "value": "={{ (($('Voice Outcome Webhook').item.json.body || $('Voice Outcome Webhook').item.json).RecordingUrl) || '' }}"
+            }
           ]
         },
         "options": {}
@@ -261,7 +292,10 @@
       "name": "Sanitize for SQL",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [990, 660],
+      "position": [
+        990,
+        660
+      ],
       "parameters": {
         "jsCode": "const s = v => (v || '').replace(/'/g, \"''\");\nconst j = $json;\nreturn [{ json: {\n  loan_id:     s(j.loan_id),\n  reason_code: s(j.reason_code),\n  transcript:  s(j.transcript),\n  s3_url:      s(j.s3_url),\n  confidence:  s(j.confidence),\n  explanation: s(j.explanation)\n} }];"
       }
@@ -348,7 +382,7 @@
         560
       ],
       "parameters": {
-        "jsCode": "const https = require('https');\nconst keyId = $env.RAZORPAY_KEY_ID;\nconst keySecret = $env.RAZORPAY_KEY_SECRET;\n\nif (!keyId || !keySecret) throw new Error('RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET not set');\n\nconst payload = JSON.stringify({\n  amount: Math.round(($json.emi_amount || 0) * 100),\n  currency: 'INR',\n  reference_id: $json.loan_id + '-alt-' + Date.now(),\n  description: 'Alternate EMI payment — ' + $json.loan_id,\n  notify: { sms: false },\n  reminder_enable: false\n});\nconst auth = 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64');\n\nconst result = await new Promise((resolve, reject) => {\n  const req = https.request({\n    hostname: 'api.razorpay.com',\n    path: '/v1/payment_links/',\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json', 'Authorization': auth, 'Content-Length': Buffer.byteLength(payload) }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => { try { resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) }); } catch(e) { resolve({ status: res.statusCode, body: {} }); } });\n  });\n  req.on('error', reject);\n  req.end(payload);\n});\n\nif (result.status !== 200 || !result.body.short_url) {\n  throw new Error('Razorpay ' + result.status + ': ' + (result.body.error && result.body.error.description || 'no short_url'));\n}\n\nreturn [{ json: { short_url: result.body.short_url, loan_id: $json.loan_id, customer_phone: $json.customer_phone } }];"
+        "jsCode": "const https = require('https');\nconst keyId = $env.RAZORPAY_KEY_ID;\nconst keySecret = $env.RAZORPAY_KEY_SECRET;\n\nif (!keyId || !keySecret) throw new Error('RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET not set');\n\nconst payload = JSON.stringify({\n  amount: Math.round(($json.emi_amount || 0) * 100),\n  currency: 'INR',\n  reference_id: $json.loan_id + '-alt-' + Date.now(),\n  description: 'Alternate EMI payment \u2014 ' + $json.loan_id,\n  notify: { sms: false },\n  reminder_enable: false\n});\nconst auth = 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64');\n\nconst result = await new Promise((resolve, reject) => {\n  const req = https.request({\n    hostname: 'api.razorpay.com',\n    path: '/v1/payment_links/',\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json', 'Authorization': auth, 'Content-Length': Buffer.byteLength(payload) }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => { try { resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) }); } catch(e) { resolve({ status: res.statusCode, body: {} }); } });\n  });\n  req.on('error', reject);\n  req.end(payload);\n});\n\nif (result.status !== 200 || !result.body.short_url) {\n  throw new Error('Razorpay ' + result.status + ': ' + (result.body.error && result.body.error.description || 'no short_url'));\n}\n\nreturn [{ json: { short_url: result.body.short_url, loan_id: $json.loan_id, customer_phone: $json.customer_phone } }];"
       }
     },
     {
@@ -477,6 +511,59 @@
       "parameters": {
         "jsCode": "const https = require('https');\n\n// Get binary audio from Download Recording\nconst fileBuffer = await this.helpers.getBinaryDataBuffer(0, 'file');\nconst binaryMeta = $input.first().binary && $input.first().binary.file;\nconst mimeType = (binaryMeta && binaryMeta.mimeType) || 'audio/mpeg';\nconst fileName = (binaryMeta && binaryMeta.fileName) || 'recording.mp3';\n\nconst apiKey = $env.SARVAM_API_KEY;\nif (!apiKey) throw new Error('SARVAM_API_KEY not set in docker-compose env');\n\n// Build proper multipart/form-data with field named 'file'\nconst boundary = '----FormBoundary' + Date.now().toString(16);\nconst CRLF = '\\r\\n';\nconst parts = [];\nfor (const [name, value] of [['model','saaras:v3'],['language_code','hi-IN'],['mode','transcribe']]) {\n  parts.push(Buffer.from(`--${boundary}${CRLF}Content-Disposition: form-data; name=\"${name}\"${CRLF}${CRLF}${value}${CRLF}`));\n}\nparts.push(Buffer.from(`--${boundary}${CRLF}Content-Disposition: form-data; name=\"file\"; filename=\"${fileName}\"${CRLF}Content-Type: ${mimeType}${CRLF}${CRLF}`));\nparts.push(fileBuffer);\nparts.push(Buffer.from(`${CRLF}--${boundary}--${CRLF}`));\nconst body = Buffer.concat(parts);\n\nconst result = await new Promise((resolve, reject) => {\n  const req = https.request({\n    hostname: 'api.sarvam.ai',\n    path: '/speech-to-text',\n    method: 'POST',\n    headers: {\n      'api-subscription-key': apiKey,\n      'Content-Type': `multipart/form-data; boundary=${boundary}`,\n      'Content-Length': body.length\n    }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => {\n      try { resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) }); }\n      catch(e) { resolve({ status: res.statusCode, body: {} }); }\n    });\n  });\n  req.on('error', reject);\n  req.write(body);\n  req.end();\n});\n\nif (result.status !== 200) throw new Error(`Sarvam AI ${result.status}: ${JSON.stringify(result.body)}`);\n\nconst transcript = result.body.transcript || result.body.text || '';\nconst wh = $('Voice Outcome Webhook').first().json;\nconst loan_id = (wh.query && wh.query.loan_id) || (wh.body && wh.body.loan_id) || '';\nreturn [{ json: { transcript, loan_id } }];"
       }
+    },
+    {
+      "id": "ewt-voice-bot-001",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -20
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "pg-fetch-case-001",
+      "name": "Get Case by Loan ID",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        -20
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id as case_id, loan_id, customer_name, customer_phone, emi_amount, nach_return_code FROM case_state WHERE loan_id = '{{ $json.loan_id }}' LIMIT 1"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "twilio-wa-ocr-prompt-001",
+      "name": "Request OCR Screenshot",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1410,
+        660
+      ],
+      "parameters": {
+        "operation": "send",
+        "from": "whatsapp:+14155238886",
+        "to": "=whatsapp:{{ $json.customer_phone }}",
+        "message": "=Hi {{ $json.customer_name }}, thank you for speaking with us. To help resolve your EMI issue faster, please send a screenshot of your bank notification or account statement as proof. Reply to this message with the image. \u2014 Collections Team"
+      },
+      "credentials": {
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
+      }
     }
   ],
   "connections": {
@@ -586,6 +673,11 @@
             "node": "Account Seized?",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Request OCR Screenshot",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -680,6 +772,28 @@
         [
           {
             "node": "LLM Reason Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Case by Loan ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Case by Loan ID": {
+      "main": [
+        [
+          {
+            "node": "Place Bounce Discovery Call",
             "type": "main",
             "index": 0
           }
