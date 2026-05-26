@@ -1,14 +1,21 @@
+import { Card } from '@heroui/react'
+
 interface Props {
   title: string
   children: React.ReactNode
-  accent?: string  // optional left-border color class e.g. 'border-l-green-400'
+  accentColor?: string
 }
 
-export function EvidenceCard({ title, children, accent }: Props) {
+export function EvidenceCard({ title, children, accentColor }: Props) {
   return (
-    <div className={`bg-white border border-slate-200 rounded-lg p-5 fade-up ${accent ? `border-l-2 ${accent}` : ''}`}>
-      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-3">{title}</p>
-      <div className="space-y-2.5">{children}</div>
-    </div>
+    <Card
+      className="fade-up"
+      style={accentColor ? { borderLeft: `3px solid ${accentColor}` } : undefined}
+    >
+      <Card.Content className="p-5">
+        <p className="text-[10px] font-semibold text-muted uppercase tracking-widest mb-3">{title}</p>
+        <div className="space-y-2.5">{children}</div>
+      </Card.Content>
+    </Card>
   )
 }

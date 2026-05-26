@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { buttonVariants } from '@heroui/styles'
 import type { CaseFull, CaseStatus } from '../types'
 
 interface Phase {
@@ -10,8 +11,7 @@ interface Phase {
 
 const PHASES: Phase[] = [
   {
-    number: 1, label: 'Pre-Due',
-    statuses: ['PRE_DUE'],
+    number: 1, label: 'Pre-Due', statuses: ['PRE_DUE'],
     steps: [
       { label: 'SMS sent (T-10)', done: c => !!c.created_at },
       { label: 'Voice call (T-5)', done: c => !!c.created_at },
@@ -19,8 +19,7 @@ const PHASES: Phase[] = [
     ],
   },
   {
-    number: 2, label: 'Bounce Response',
-    statuses: ['BOUNCED', 'REASON_DISCOVERED', 'OCR_CONFIRMED'],
+    number: 2, label: 'Bounce Response', statuses: ['BOUNCED', 'REASON_DISCOVERED', 'OCR_CONFIRMED'],
     steps: [
       { label: 'NACH bounced', done: c => !!c.bounce_date },
       { label: 'Voice call — reason found', done: c => !!c.reason_code },
@@ -28,8 +27,7 @@ const PHASES: Phase[] = [
     ],
   },
   {
-    number: 3, label: 'Field Resolution',
-    statuses: ['FIELD_PENDING', 'FIELD_DISPATCHED', 'COLLECTED'],
+    number: 3, label: 'Field Resolution', statuses: ['FIELD_PENDING', 'FIELD_DISPATCHED', 'COLLECTED'],
     steps: [
       { label: 'Supervisor approved', done: c => !!c.supervisor_approved_at },
       { label: 'Agent dispatched', done: c => c.field_status === 'DISPATCHED' || !!c.field_receipt_number },
@@ -37,8 +35,7 @@ const PHASES: Phase[] = [
     ],
   },
   {
-    number: 4, label: 'NACH Rehab',
-    statuses: ['REHAB_ALLOCATED', 'NACH_REREGISTERED'],
+    number: 4, label: 'NACH Rehab', statuses: ['REHAB_ALLOCATED', 'NACH_REREGISTERED'],
     steps: [
       { label: 'AI analysis complete', done: c => !!c.ai_resolution_path },
       { label: 'Tele-caller allocated', done: c => !!c.ai_case_summary },
@@ -46,8 +43,7 @@ const PHASES: Phase[] = [
     ],
   },
   {
-    number: 5, label: 'Next Cycle',
-    statuses: ['NEXT_CYCLE', 'CLOSED'],
+    number: 5, label: 'Next Cycle', statuses: ['NEXT_CYCLE', 'CLOSED'],
     steps: [
       { label: 'Reminder sent', done: c => c.case_status === 'NEXT_CYCLE' || c.case_status === 'CLOSED' },
       { label: 'NACH succeeded', done: c => c.case_status === 'CLOSED' },
@@ -63,11 +59,7 @@ const STATUS_PHASE: Record<CaseStatus, number> = {
   NEXT_CYCLE: 5, CLOSED: 5,
 }
 
-interface Props {
-  caseData: CaseFull
-}
-
-export function PhaseTimeline({ caseData }: Props) {
+export function PhaseTimeline({ caseData }: { caseData: CaseFull }) {
   const activePhase = STATUS_PHASE[caseData.case_status] ?? 1
 
   return (
@@ -80,47 +72,41 @@ export function PhaseTimeline({ caseData }: Props) {
         return (
           <div
             key={phase.number}
-            className={`rounded-lg p-3.5 fade-up transition-all duration-200 ${
-              isActive
-                ? 'bg-white border-2 border-indigo-500 shadow-sm shadow-indigo-100'
-                : isDone
-                ? 'bg-white border border-slate-200'
-                : 'bg-slate-50 border border-slate-150'
+            className={`rounded-xl p-3.5 fade-up transition-all duration-200 border ${
+              isActive ? 'bg-surface border-accent/40 shadow-sm' :
+              isDone   ? 'bg-surface border-border' :
+                         'bg-background border-border opacity-60'
             }`}
             style={{ animationDelay: `${idx * 50}ms` }}
           >
             <div className="flex items-center gap-2.5 mb-2">
-              {/* Phase indicator */}
               <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold ${
-                isDone ? 'bg-green-500 text-white' :
-                isActive ? 'bg-indigo-600 text-white' :
-                'bg-slate-200 text-slate-400'
+                isDone   ? 'bg-success text-surface' :
+                isActive ? 'bg-accent text-accent-foreground' :
+                           'bg-default text-muted'
               }`}>
                 {isDone ? '✓' : phase.number}
               </div>
-              <div className="flex-1 min-w-0">
-                <p className={`text-xs font-semibold ${
-                  isActive ? 'text-indigo-700' : isDone ? 'text-slate-700' : 'text-slate-400'
-                }`}>
-                  {phase.label}
-                </p>
-              </div>
+              <p className={`text-xs font-semibold flex-1 ${
+                isActive ? 'text-accent' : isDone ? 'text-foreground' : 'text-muted'
+              }`}>
+                {phase.label}
+              </p>
               {isActive && (
-                <span className="text-[9px] font-bold uppercase tracking-widest text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded">
+                <span className="text-[9px] font-bold uppercase tracking-widest text-accent bg-accent-soft px-1.5 py-0.5 rounded">
                   Active
                 </span>
               )}
             </div>
 
-            {/* Steps */}
             {!isFuture && (
               <div className="space-y-1 pl-7">
                 {phase.steps.map(step => (
                   <div key={step.label} className="flex items-center gap-1.5">
-                    <span className={`text-[10px] ${step.done(caseData) ? 'text-green-500' : 'text-slate-300'}`}>
+                    <span className={`text-[10px] ${step.done(caseData) ? 'text-success' : 'text-border'}`}>
                       {step.done(caseData) ? '✓' : '·'}
                     </span>
-                    <p className={`text-[11px] ${step.done(caseData) ? 'text-slate-600' : 'text-slate-400'}`}>
+                    <p className={`text-[11px] ${step.done(caseData) ? 'text-foreground' : 'text-muted'}`}>
                       {step.label}
                     </p>
                   </div>
@@ -131,11 +117,10 @@ export function PhaseTimeline({ caseData }: Props) {
         )
       })}
 
-      {/* Action buttons */}
       {caseData.case_status === 'FIELD_PENDING' && (
         <Link
           to={`/cases/${caseData.loan_id}/approve`}
-          className="block w-full text-center px-4 py-2.5 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 transition-colors mt-3 shadow-sm shadow-indigo-200"
+          className={buttonVariants({ variant: 'primary' }) + ' w-full mt-3 text-center block'}
         >
           Approve Dispatch →
         </Link>
@@ -143,7 +128,7 @@ export function PhaseTimeline({ caseData }: Props) {
       {caseData.case_status === 'REHAB_ALLOCATED' && (
         <Link
           to={`/cases/${caseData.loan_id}/tele`}
-          className="block w-full text-center px-4 py-2.5 bg-violet-600 text-white text-sm font-semibold rounded-lg hover:bg-violet-700 transition-colors mt-3 shadow-sm shadow-violet-200"
+          className={buttonVariants({ variant: 'secondary' }) + ' w-full mt-3 text-center block'}
         >
           Tele Dashboard →
         </Link>

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from n8n_client import call_n8n_webhook
+from db import get_pool
 
 router = APIRouter()
 
@@ -14,6 +15,38 @@ class SubmitEmandateBody(BaseModel):
     account_last4: str
     mandate_type: str
     tele_caller_name: str
+
+
+class TriggerBounceBody(BaseModel):
+    return_code: str = "INSUFFICIENT_FUNDS"
+
+
+@router.post("/cases/{loan_id}/trigger-bounce")
+async def trigger_bounce(loan_id: str, body: TriggerBounceBody):
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT case_status, emi_amount FROM case_state WHERE loan_id = $1", loan_id
+        )
+    if not row:
+        raise HTTPException(status_code=404, detail="Case not found")
+    if row["case_status"] != "PRE_DUE":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Case is '{row['case_status']}' — can only trigger bounce from PRE_DUE"
+        )
+    try:
+        result = await call_n8n_webhook(
+            "nach-bounce",
+            {
+                "loan_id": loan_id,
+                "return_code": body.return_code,
+                "amount": float(row["emi_amount"]),
+            },
+        )
+        return {"success": True, "result": result}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
 
 @router.post("/cases/{loan_id}/approve-field")

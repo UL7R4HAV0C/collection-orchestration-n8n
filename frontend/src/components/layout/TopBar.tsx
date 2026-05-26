@@ -1,11 +1,19 @@
 import { useState, useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 
-interface Props {
-  lastUpdated: Date | null
+const PAGE_LABELS: Record<string, string> = {
+  '/':           'Cases',
+  '/approvals':  'Pending Actions',
+  '/activity':   'Activity Feed',
+  '/executions': 'Workflow Executions',
 }
+
+interface Props { lastUpdated: Date | null }
 
 export function TopBar({ lastUpdated }: Props) {
   const [, tick] = useState(0)
+  const location = useLocation()
+
   useEffect(() => {
     const id = setInterval(() => tick(n => n + 1), 5000)
     return () => clearInterval(id)
@@ -18,19 +26,26 @@ export function TopBar({ lastUpdated }: Props) {
         if (s < 60) return `${s}s ago`
         return `${Math.floor(s / 60)}m ago`
       })()
-    : '—'
+    : null
+
+  const pageLabel = Object.entries(PAGE_LABELS).find(([path]) =>
+    path === '/' ? location.pathname === '/' : location.pathname.startsWith(path)
+  )?.[1] ?? 'Dashboard'
 
   return (
-    <header className="h-[48px] bg-white shrink-0 flex items-center justify-between px-6"
-            style={{ borderBottom: '1px solid #e2e8f0' }}>
-      <div className="flex items-center gap-6">
-        <span className="text-xs font-medium text-gray-400 tracking-widest uppercase">Dashboard</span>
-      </div>
-      <div className="flex items-center gap-3">
-        <span className="flex items-center gap-1.5 text-xs text-gray-400">
-          <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
-          Live · {ago}
-        </span>
+    <header className="h-[48px] bg-surface border-b border-border shrink-0 flex items-center justify-between px-6">
+      <span className="text-[11px] font-semibold text-muted tracking-[0.1em] uppercase">
+        {pageLabel}
+      </span>
+      <div className="flex items-center gap-4">
+        {ago && <span className="text-[11px] text-muted">Updated {ago}</span>}
+        <div className="flex items-center gap-1.5">
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-60" />
+            <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-green-500" />
+          </span>
+          <span className="text-[11px] text-green-600 font-medium">Live</span>
+        </div>
       </div>
     </header>
   )

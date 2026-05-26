@@ -1,11 +1,21 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
+import { Button, Alert } from '@heroui/react'
 import { Shell } from '../components/layout/Shell'
 import { useCase } from '../hooks/useCase'
 import { apiFetch } from '../lib/api'
 
 const BANKS = ['ICICI', 'HDFC', 'SBI', 'Axis', 'Kotak', 'Yes Bank', 'PNB', 'Other']
 const MANDATE_TYPES = ['E-mandate (net banking)', 'E-mandate (debit card)', 'Physical NACH', 'UPI Autopay']
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="text-xs text-muted mb-1 block">{label}</label>
+      {children}
+    </div>
+  )
+}
 
 export function TeleCaller() {
   const { loanId } = useParams<{ loanId: string }>()
@@ -20,98 +30,88 @@ export function TeleCaller() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!form.account_last4) { setError('Account last 4 digits required'); return }
-    setLoading(true)
-    setError(null)
+    setLoading(true); setError(null)
     try {
-      await apiFetch(`/api/cases/${loanId}/submit-emandate`, {
-        method: 'POST',
-        body: JSON.stringify(form),
-      })
+      await apiFetch(`/api/cases/${loanId}/submit-emandate`, { method: 'POST', body: JSON.stringify(form) })
       setSubmitted(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed')
-    } finally {
-      setLoading(false)
-    }
+    } finally { setLoading(false) }
   }
 
-  if (!c) return <Shell hideNav><p className="text-sm text-gray-400 text-center mt-20">Loading...</p></Shell>
+  if (!c) return <Shell hideNav><p className="text-sm text-muted text-center mt-20">Loading…</p></Shell>
+
+  const inputCls = "w-full bg-field border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent"
 
   return (
     <Shell hideNav>
       <div className="max-w-lg mx-auto mt-12">
-        <div className="bg-white border border-gray-200 rounded-lg p-8 space-y-6">
+        <div className="bg-surface rounded-xl border border-border p-8 space-y-5" style={{ boxShadow: 'var(--shadow-surface)' }}>
           <div>
-            <h1 className="text-base font-semibold text-gray-900">Tele-caller Dashboard</h1>
-            <p className="text-xs text-gray-400 mt-1">{loanId} · {c.customer_name}</p>
+            <div className="w-10 h-[3px] rounded-full bg-accent mb-4" />
+            <h1 className="text-base font-semibold text-foreground">Tele-caller Dashboard</h1>
+            <p className="text-xs text-muted mt-0.5">{loanId} · {c.customer_name}</p>
           </div>
 
           {c.ai_case_summary && (
-            <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-widest mb-2">AI Brief</p>
-              <p className="text-sm text-gray-700 leading-relaxed">{c.ai_case_summary}</p>
+            <div className="bg-accent-soft rounded-lg p-4 border border-accent/20">
+              <p className="text-[10px] font-semibold text-accent uppercase tracking-widest mb-2">AI Brief</p>
+              <p className="text-sm text-foreground leading-relaxed">{c.ai_case_summary}</p>
             </div>
           )}
 
-          <hr className="border-gray-100" />
-
-          {alreadySubmitted || submitted ? (
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 text-green-600">
-                <span className="text-lg">✓</span>
-                <span className="text-sm font-medium">E-mandate submitted successfully</span>
-              </div>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Bank</span>
-                  <span className="font-medium text-gray-900">{c.new_nach_bank}</span>
+          <div className="border-t border-border pt-4">
+            {alreadySubmitted || submitted ? (
+              <div className="space-y-4">
+                <Alert status="success">
+                  <Alert.Indicator />
+                  <Alert.Content>
+                    <Alert.Title>E-mandate submitted successfully</Alert.Title>
+                  </Alert.Content>
+                </Alert>
+                <div className="space-y-2 text-sm">
+                  {[
+                    ['Bank', c.new_nach_bank],
+                    ['Account', `****${c.new_nach_account_last4}`],
+                    ['Mandate Type', c.new_nach_mandate_type],
+                  ].map(([label, val]) => (
+                    <div key={label} className="flex justify-between">
+                      <span className="text-muted">{label}</span>
+                      <span className="font-medium text-foreground">{val}</span>
+                    </div>
+                  ))}
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Account</span>
-                  <span className="font-medium text-gray-900">****{c.new_nach_account_last4}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Mandate Type</span>
-                  <span className="font-medium text-gray-900">{c.new_nach_mandate_type}</span>
-                </div>
               </div>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-widest">E-Mandate Submission</p>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">New Bank</label>
-                <select value={form.new_bank} onChange={e => setForm(f => ({ ...f, new_bank: e.target.value }))}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-indigo-500">
-                  {BANKS.map(b => <option key={b}>{b}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">Account Last 4 Digits</label>
-                <input value={form.account_last4}
-                  onChange={e => setForm(f => ({ ...f, account_last4: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
-                  placeholder="4721" maxLength={4}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-indigo-500" />
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">Mandate Type</label>
-                <select value={form.mandate_type} onChange={e => setForm(f => ({ ...f, mandate_type: e.target.value }))}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-indigo-500">
-                  {MANDATE_TYPES.map(t => <option key={t}>{t}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">Your Name</label>
-                <input value={form.tele_caller_name} onChange={e => setForm(f => ({ ...f, tele_caller_name: e.target.value }))}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:border-indigo-500" />
-              </div>
-              {error && <p className="text-xs text-red-500">{error}</p>}
-              <button type="submit" disabled={loading}
-                className="w-full px-4 py-2.5 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700 disabled:opacity-50 transition-colors">
-                {loading ? 'Submitting…' : 'Submit E-Mandate'}
-              </button>
-            </form>
-          )}
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <p className="text-[10px] font-semibold text-muted uppercase tracking-widest">E-Mandate Submission</p>
+                <Field label="New Bank">
+                  <select value={form.new_bank} onChange={e => setForm(f => ({ ...f, new_bank: e.target.value }))} className={inputCls}>
+                    {BANKS.map(b => <option key={b}>{b}</option>)}
+                  </select>
+                </Field>
+                <Field label="Account Last 4 Digits">
+                  <input
+                    value={form.account_last4}
+                    onChange={e => setForm(f => ({ ...f, account_last4: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
+                    placeholder="4721" maxLength={4} className={inputCls}
+                  />
+                </Field>
+                <Field label="Mandate Type">
+                  <select value={form.mandate_type} onChange={e => setForm(f => ({ ...f, mandate_type: e.target.value }))} className={inputCls}>
+                    {MANDATE_TYPES.map(t => <option key={t}>{t}</option>)}
+                  </select>
+                </Field>
+                <Field label="Your Name">
+                  <input value={form.tele_caller_name} onChange={e => setForm(f => ({ ...f, tele_caller_name: e.target.value }))} className={inputCls} />
+                </Field>
+                {error && <p className="text-xs text-danger">{error}</p>}
+                <Button type="submit" variant="primary" className="w-full" isLoading={loading}>
+                  Submit E-Mandate
+                </Button>
+              </form>
+            )}
+          </div>
         </div>
       </div>
     </Shell>

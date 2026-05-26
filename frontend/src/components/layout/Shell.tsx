@@ -9,11 +9,11 @@ interface Props {
 
 export function Shell({ children, lastUpdated = null, hideNav = false }: Props) {
   return (
-    <div className="h-screen flex overflow-hidden" style={{ background: '#0f172a' }}>
+    <div className="h-screen flex overflow-hidden bg-background">
       {!hideNav && <Nav />}
-      <div className="flex-1 flex flex-col overflow-hidden" style={{ background: '#f8fafc' }}>
+      <div className="flex-1 flex flex-col overflow-hidden">
         {!hideNav && <TopBar lastUpdated={lastUpdated} />}
-        <main className="flex-1 overflow-y-auto content-area p-6">
+        <main className="flex-1 overflow-y-auto p-6">
           {children}
         </main>
       </div>

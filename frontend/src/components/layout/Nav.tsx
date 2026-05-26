@@ -1,50 +1,56 @@
 import { NavLink } from 'react-router-dom'
 
 const links = [
-  { to: '/',           label: 'Cases',      dot: 'bg-indigo-400' },
-  { to: '/approvals',  label: 'Approvals',  dot: 'bg-amber-400' },
-  { to: '/activity',   label: 'Activity',   dot: 'bg-teal-400' },
-  { to: '/executions', label: 'Executions', dot: 'bg-violet-400' },
+  { to: '/',           label: 'Cases',      dot: '#6366f1' },
+  { to: '/approvals',  label: 'Approvals',  dot: '#f59e0b' },
+  { to: '/activity',   label: 'Activity',   dot: '#10b981' },
+  { to: '/executions', label: 'Executions', dot: '#8b5cf6' },
 ]
 
 export function Nav() {
   return (
-    <nav className="w-[200px] shrink-0 flex flex-col select-none"
-         style={{ background: '#0f172a', borderRight: '1px solid rgba(255,255,255,0.05)' }}>
-
+    <nav className="w-[200px] shrink-0 flex flex-col bg-surface select-none border-r border-border">
       {/* Brand */}
-      <div className="px-5 py-5" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-        <div className="flex items-center gap-2.5 mb-1">
-          <div className="w-7 h-7 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0"
-               style={{ boxShadow: '0 0 12px rgba(99,102,241,0.4)' }}>
-            <span className="text-white text-xs font-black tracking-tighter">CN</span>
+      <div className="px-5 py-5 border-b border-border">
+        <div className="flex items-center gap-2.5">
+          <div
+            className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center"
+            style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+          >
+            <span className="text-white text-[10px] font-black tracking-tighter">CN</span>
           </div>
           <div>
-            <p className="text-xs font-semibold text-white leading-tight">Collections Team</p>
-            <p className="text-[9px] text-slate-500 tracking-widest uppercase leading-tight">Collections</p>
+            <p className="text-[12px] font-semibold text-foreground leading-tight">Collections Team</p>
+            <p className="text-[9px] text-muted tracking-[0.12em] uppercase">Collections</p>
           </div>
         </div>
       </div>
 
       {/* Links */}
-      <div className="flex-1 pt-2 px-2">
-        <p className="text-[9px] text-slate-600 tracking-widest uppercase px-2 pt-2 pb-1.5">Navigation</p>
+      <div className="flex-1 px-3 pt-3">
+        <p className="text-[9px] text-muted tracking-[0.15em] uppercase px-2 pb-2">Navigation</p>
         {links.map(({ to, label, dot }) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `nav-item flex items-center gap-3 px-3 py-2.5 rounded-md mb-0.5 text-sm transition-all duration-150 ${
+              `nav-item flex items-center gap-2.5 px-3 py-2 rounded-lg mb-0.5 text-[13px] font-medium ${
                 isActive
-                  ? 'bg-indigo-600 text-white font-medium'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-accent-soft text-accent'
+                  : 'text-muted hover:text-foreground hover:bg-default'
               }`
             }
           >
             {({ isActive }) => (
               <>
-                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-white' : dot} ${isActive ? '' : 'opacity-50'}`} />
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{
+                    background: isActive ? dot : 'var(--border)',
+                    boxShadow: isActive ? `0 0 5px ${dot}90` : 'none',
+                  }}
+                />
                 {label}
               </>
             )}
@@ -53,10 +59,13 @@ export function Nav() {
       </div>
 
       {/* Footer */}
-      <div className="px-5 py-3" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+      <div className="px-5 py-3.5 border-t border-border">
         <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-          <p className="text-[10px] text-slate-600">n8n 2.20.6 · live</p>
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-60" />
+            <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-green-500" />
+          </span>
+          <p className="text-[10px] text-muted">n8n 2.20.6 · live</p>
         </div>
       </div>
     </nav>

@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom'
+import { Chip } from '@heroui/react'
 import { Shell } from '../components/layout/Shell'
 import { StatusBadge } from '../components/StatusBadge'
 import { RiskBadge } from '../components/RiskBadge'
@@ -11,8 +12,8 @@ import { useCase } from '../hooks/useCase'
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4">
-      <span className="text-xs text-gray-500 shrink-0 w-32">{label}</span>
-      <span className="text-sm text-gray-900 text-right">{value ?? '—'}</span>
+      <span className="text-xs text-muted shrink-0 w-36">{label}</span>
+      <span className="text-sm text-foreground text-right font-medium">{value ?? '—'}</span>
     </div>
   )
 }
@@ -31,30 +32,29 @@ export function CaseDetail() {
   const { loanId } = useParams<{ loanId: string }>()
   const { data: c, lastUpdated } = useCase(loanId!)
 
-  if (!c) {
-    return (
-      <Shell>
-        <p className="text-sm text-gray-400">Loading...</p>
-      </Shell>
-    )
-  }
+  if (!c) return (
+    <Shell>
+      <p className="text-sm text-muted">Loading…</p>
+    </Shell>
+  )
 
   return (
     <Shell lastUpdated={lastUpdated}>
-      <div className="flex items-center gap-3 mb-6">
-        <Link to="/" className="text-xs text-gray-400 hover:text-indigo-600">← Cases</Link>
-        <span className="text-gray-200">|</span>
-        <span className="text-sm font-semibold text-gray-900">{c.customer_name}</span>
-        <span className="text-xs font-mono text-gray-400">{c.loan_id}</span>
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-2 mb-5 flex-wrap">
+        <Link to="/" className="text-xs text-muted hover:text-accent transition-colors">← Cases</Link>
+        <span className="text-border">|</span>
+        <span className="text-sm font-semibold text-foreground">{c.customer_name}</span>
+        <span className="text-xs font-mono text-muted">{c.loan_id}</span>
         <StatusBadge status={c.case_status} />
         <RiskBadge risk={c.risk_priority} />
       </div>
 
-      <div className="grid grid-cols-[280px_1fr] gap-6 mb-6">
+      <div className="grid grid-cols-[280px_1fr] gap-5 mb-5">
         <PhaseTimeline caseData={c} />
 
         <div className="space-y-4">
-          <EvidenceCard title="Loan">
+          <EvidenceCard title="Loan" accentColor="#6366f1">
             <Row label="Customer" value={c.customer_name} />
             <Row label="Phone" value={c.customer_phone} />
             <Row label="EMI Amount" value={fmt(c.emi_amount)} />
@@ -62,13 +62,12 @@ export function CaseDetail() {
           </EvidenceCard>
 
           {c.nach_return_code && (
-            <EvidenceCard title="Bounce">
+            <EvidenceCard title="Bounce" accentColor="#ef4444">
               <Row label="Return Code" value={c.nach_return_code} />
               <Row label="Bounce Date" value={fmtTs(c.bounce_date)} />
               {c.payment_link_url && (
                 <Row label="Payment Link" value={
-                  <a href={c.payment_link_url} target="_blank" rel="noreferrer"
-                    className="text-indigo-600 hover:underline text-sm">
+                  <a href={c.payment_link_url} target="_blank" rel="noreferrer" className="text-accent hover:underline text-sm">
                     Open ↗
                   </a>
                 } />
@@ -77,38 +76,38 @@ export function CaseDetail() {
           )}
 
           {c.reason_code && (
-            <EvidenceCard title="Voice Call">
+            <EvidenceCard title="Voice Call" accentColor="#f59e0b">
               <Row label="Reason Code" value={c.reason_code} />
               <Row label="Confidence" value={c.voice_reason_confidence} />
               {c.voice_call_summary && (
                 <div>
-                  <p className="text-xs text-gray-500 mb-1">Transcript</p>
-                  <p className="text-sm text-gray-700 italic">"{c.voice_call_summary}"</p>
+                  <p className="text-xs text-muted mb-1">Transcript</p>
+                  <p className="text-sm text-foreground italic">"{c.voice_call_summary}"</p>
                 </div>
               )}
               {c.voice_reason_explanation && (
                 <div>
-                  <p className="text-xs text-gray-500 mb-1">Analysis</p>
-                  <p className="text-sm text-gray-600">{c.voice_reason_explanation}</p>
+                  <p className="text-xs text-muted mb-1">Analysis</p>
+                  <p className="text-sm text-foreground">{c.voice_reason_explanation}</p>
                 </div>
               )}
             </EvidenceCard>
           )}
 
           {c.ocr_bank_detected && (
-            <EvidenceCard title="OCR Screenshot">
+            <EvidenceCard title="OCR Screenshot" accentColor="#10b981">
               <Row label="Bank Detected" value={c.ocr_bank_detected} />
               <Row label="Classification" value={c.ocr_classification} />
               {c.ocr_confidence != null && (
                 <div>
-                  <p className="text-xs text-gray-500 mb-1.5">Confidence</p>
+                  <p className="text-xs text-muted mb-1.5">Confidence</p>
                   <ConfidenceBar value={c.ocr_confidence} />
                 </div>
               )}
               {c.ocr_extracted_text && (
                 <div>
-                  <p className="text-xs text-gray-500 mb-1">Extracted Text</p>
-                  <p className="text-xs text-gray-600 font-mono bg-gray-50 rounded p-2 leading-relaxed">
+                  <p className="text-xs text-muted mb-1">Extracted Text</p>
+                  <p className="text-xs text-foreground font-mono bg-background rounded-lg p-2 border border-border leading-relaxed">
                     {c.ocr_extracted_text.slice(0, 300)}{c.ocr_extracted_text.length > 300 ? '…' : ''}
                   </p>
                 </div>
@@ -117,7 +116,7 @@ export function CaseDetail() {
           )}
 
           {c.field_agent_name && (
-            <EvidenceCard title="Field Resolution">
+            <EvidenceCard title="Field Resolution" accentColor="#6366f1">
               <Row label="Agent" value={`${c.field_agent_name} · ${c.field_agent_distance_km ?? '?'} km`} />
               <Row label="Approved By" value={c.supervisor_approved_by} />
               <Row label="Approved At" value={fmtTs(c.supervisor_approved_at)} />
@@ -126,23 +125,21 @@ export function CaseDetail() {
           )}
 
           {c.ai_resolution_path && (
-            <EvidenceCard title="AI Case Analysis">
+            <EvidenceCard title="AI Case Analysis" accentColor="#8b5cf6">
               <Row label="Resolution Path" value={
-                <span className="px-2 py-0.5 rounded text-xs font-medium bg-violet-100 text-violet-700">
-                  {c.ai_resolution_path}
-                </span>
+                <Chip size="sm" variant="soft" color="accent">{c.ai_resolution_path}</Chip>
               } />
               {c.ai_case_summary && (
                 <div>
-                  <p className="text-xs text-gray-500 mb-1">Summary</p>
-                  <p className="text-sm text-gray-700">{c.ai_case_summary}</p>
+                  <p className="text-xs text-muted mb-1">Summary</p>
+                  <p className="text-sm text-foreground">{c.ai_case_summary}</p>
                 </div>
               )}
             </EvidenceCard>
           )}
 
           {c.new_nach_bank && (
-            <EvidenceCard title="New NACH">
+            <EvidenceCard title="New NACH" accentColor="#10b981">
               <Row label="Bank" value={c.new_nach_bank} />
               <Row label="Account" value={c.new_nach_account_last4 ? `****${c.new_nach_account_last4}` : null} />
               <Row label="Mandate Type" value={c.new_nach_mandate_type} />
@@ -151,7 +148,7 @@ export function CaseDetail() {
           )}
 
           {c.case_closed_at && (
-            <EvidenceCard title="Case Closed">
+            <EvidenceCard title="Case Closed" accentColor="#10b981">
               <Row label="Closed At" value={fmtTs(c.case_closed_at)} />
               <Row label="NACH Result" value={c.next_cycle_nach_result} />
             </EvidenceCard>
