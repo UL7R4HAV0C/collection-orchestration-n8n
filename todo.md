@@ -281,6 +281,38 @@ These are intentional demo compromises — marked in code with `# STUB` or `# SW
 - [ ] Audit trail: log all outbound communications per customer
 - [ ] WhatsApp Business API (production) — replace Twilio WhatsApp sandbox
 
+### Phase 6: Collections Dashboard (Product UI)
+
+Build a polished, investor-ready frontend that shows how the final product looks and how a collections team uses it day-to-day. This replaces raw curl commands and DB queries with an actual product interface.
+
+**Tech stack:**
+- React + Vite + TypeScript
+- Tailwind CSS
+- Helvetica font
+- ~~AWS Cognito~~ — skip auth for now, add later
+- Modern, minimal UI — polished enough to show clients and investors
+
+**Views to build:**
+
+| View | Description |
+|---|---|
+| **Case List** | All active cases — status badge, risk priority, customer name, EMI amount, days since bounce, sortable/filterable |
+| **Case Detail** | Full case timeline — every stage from PRE_DUE → CLOSED with timestamps, evidence (OCR text, voice transcript, AI summary), current status highlighted |
+| **Workflow Visualizer** | Live visualization of the n8n workflow — 11 nodes rendered as a flow diagram, each node lights up with its current state as a case progresses through it. Shows the full automation in one place. |
+| **Supervisor Approval** | Replaces the raw webhook URL — shows field agent recommendation card, one-click approve/reject with notes |
+| **Tele-caller Dashboard** | Shows AI brief for the case, e-mandate submission form (replaces curl to `/webhook/emandate-submitted`) |
+
+**API layer:**
+- FastAPI or Express backend sitting between React and PostgreSQL
+- Endpoints: `GET /cases`, `GET /cases/:loan_id`, `POST /cases/:loan_id/approve-field`, `POST /cases/:loan_id/submit-emandate`
+- Connects to the same Docker Postgres already running
+
+**Notes:**
+- Do E2E workflow testing first before building this
+- The DB schema (`case_state` 42 cols) is the source of truth for all UI data
+- Supervisor approval and tele-caller e-mandate submission should go through this UI, not raw webhooks
+- Auth (Cognito) to be added in a later phase once the UI is functional
+
 ### Phase 5: Intelligence Upgrades
 - [ ] Use Sarvam AI TTS (`bulbul:v2`) in Twilio `<Say>` via dynamic TwiML (Polly.Aditi needs paid Twilio)
 - [x] ~~Replace keyword-based reason extraction with Bedrock Claude analysis of transcript~~ — Done (voice-analysis prompt in Bedrock PM)

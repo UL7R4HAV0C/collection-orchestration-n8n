@@ -80,6 +80,8 @@
       "parameters": {
         "method": "GET",
         "url": "={{ $('Extract Image URL').item.json.image_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
         "options": {
           "response": {
             "response": {
@@ -89,7 +91,12 @@
           }
         }
       },
-      "credentials": {}
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "Vrb868o64meZbUWa",
+          "name": "Twilio Media Basic Auth"
+        }
+      }
     },
     {
       "id": "e5f6a7b8-0005-0005-0005-000000000020",
@@ -279,7 +286,7 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "loan_id": "={{ $json.loan_id }}"
+            "loan_id": "={{ $('Sanitize for SQL').item.json.loan_id }}"
           },
           "schema": [
             {"key": "loan_id", "type": "string", "required": true}

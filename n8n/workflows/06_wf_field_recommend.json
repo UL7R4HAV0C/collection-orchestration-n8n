@@ -115,7 +115,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET supervisor_approved_by = '{{ .query.supervisor || 'Supervisor' }}', supervisor_approved_at = now(), field_status = 'DISPATCHED', case_status = 'FIELD_DISPATCHED', updated_at = now() WHERE loan_id = '{{ .query.loan_id }}' RETURNING loan_id"
+        "query": "UPDATE case_state SET supervisor_approved_by = '{{ $json.query.supervisor }}', supervisor_approved_at = now(), field_status = 'DISPATCHED', case_status = 'FIELD_DISPATCHED', updated_at = now() WHERE loan_id = '{{ $json.query.loan_id }}' RETURNING loan_id"
       },
       "credentials": {
         "postgres": {
@@ -146,7 +146,7 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "loan_id": "={{ .loan_id }}"
+            "loan_id": "={{ $('Mark Field Dispatched').item.json.loan_id }}"
           }
         }
       }
