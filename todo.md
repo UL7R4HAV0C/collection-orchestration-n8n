@@ -258,6 +258,41 @@ These are intentional demo compromises — marked in code with `# STUB` or `# SW
 
 ---
 
+## 🔧 Pending Workflow Fixes (2026-05-26)
+
+These gaps were found during live E2E demo testing. Must fix before next investor demo.
+
+### Fix 1 — Razorpay early payment → skip field dispatch
+**Problem:** Customer sometimes pays via the Razorpay SMS link right after bounce detection. The system currently dispatches a field agent regardless, which wastes resources and makes the demo logic look broken.
+
+**Fix:**
+- Add a Razorpay payment webhook handler in n8n (`webhook/razorpay-payment`)
+- When Razorpay POSTs a payment confirmation → mark case `COLLECTED`, skip field dispatch entirely
+- Jump straight to `wf_case_analysis` (AI analysis → NACH rehab → NEXT_CYCLE → CLOSED)
+- Add a check in `wf_field_recommend` — if `payment_link_url` was already paid, skip
+
+**Files to change:** `00_orchestrator.json`, `03_wf_bounce_detection.json`, `06_wf_field_recommend.json`
+
+- [ ] Add `razorpay-payment` webhook node to orchestrator
+- [ ] Mark case COLLECTED + trigger case analysis when payment confirmed
+- [ ] Skip field recommend if already paid
+
+---
+
+### Fix 2 — Field agent sends Razorpay payment link on dispatch
+**Problem:** When field agent is dispatched, there's no digital payment option. Agent can only collect cash. For the demo, adding a UPI/Razorpay link gives the customer an alternate option before the agent arrives.
+
+**Fix:**
+- In `wf_field_collection.json` or the dispatch step in `wf_field_recommend.json`, send the customer a WhatsApp message with a Razorpay payment link when agent is dispatched
+- Message: "Our agent {name} will visit you shortly. You can also pay online before they arrive: {link}"
+
+**Files to change:** `07_wf_field_collection.json`
+
+- [ ] Add Razorpay link creation node in field dispatch flow
+- [ ] Send WhatsApp with payment option + agent arrival notice
+
+---
+
 ## 🚀 Future Plans (Phase 2+)
 
 ### Phase 2: Production Hardening
