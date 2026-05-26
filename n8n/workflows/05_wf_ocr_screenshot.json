@@ -82,7 +82,7 @@
       "position": [940, 300],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id as case_id, loan_id, customer_name FROM case_state WHERE customer_phone = '{{ $json.customer_phone }}' AND case_status = 'REASON_DISCOVERED' ORDER BY created_at DESC LIMIT 1"
+        "query": "SELECT id as case_id, loan_id, customer_name FROM case_state WHERE customer_phone = '{{ $('Extract Image URL').item.json.customer_phone }}' AND case_status = 'REASON_DISCOVERED' ORDER BY created_at DESC LIMIT 1"
       },
       "credentials": {
         "postgres": {
