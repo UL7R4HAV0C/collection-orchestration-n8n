@@ -258,38 +258,142 @@ These are intentional demo compromises — marked in code with `# STUB` or `# SW
 
 ---
 
-## 🔧 Pending Workflow Fixes (2026-05-26)
+## 🔧 Logical Gaps & Fixes (found 2026-05-26)
 
-These gaps were found during live E2E demo testing. Must fix before next investor demo.
-
-### Fix 1 — Razorpay early payment → skip field dispatch
-**Problem:** Customer sometimes pays via the Razorpay SMS link right after bounce detection. The system currently dispatches a field agent regardless, which wastes resources and makes the demo logic look broken.
-
-**Fix:**
-- Add a Razorpay payment webhook handler in n8n (`webhook/razorpay-payment`)
-- When Razorpay POSTs a payment confirmation → mark case `COLLECTED`, skip field dispatch entirely
-- Jump straight to `wf_case_analysis` (AI analysis → NACH rehab → NEXT_CYCLE → CLOSED)
-- Add a check in `wf_field_recommend` — if `payment_link_url` was already paid, skip
-
-**Files to change:** `00_orchestrator.json`, `03_wf_bounce_detection.json`, `06_wf_field_recommend.json`
-
-- [ ] Add `razorpay-payment` webhook node to orchestrator
-- [ ] Mark case COLLECTED + trigger case analysis when payment confirmed
-- [ ] Skip field recommend if already paid
+Gaps found during live E2E demo. Prioritised — fix critical ones before next investor demo.
 
 ---
 
-### Fix 2 — Field agent sends Razorpay payment link on dispatch
-**Problem:** When field agent is dispatched, there's no digital payment option. Agent can only collect cash. For the demo, adding a UPI/Razorpay link gives the customer an alternate option before the agent arrives.
+### 🔴 Critical — breaks or misleads the demo
+
+#### Gap 1 — Timing logic: voice call fires before customer has a chance to pay
+**Problem:** The orchestrator triggers the voice bot immediately after bounce detection, even if the customer pays via the Razorpay SMS link within minutes. The call should only go out if payment hasn't been received after a waiting window.
+
+**Correct flow:**
+1. Bounce detected → payment link SMS sent
+2. Wait 30–60 minutes for digital payment
+3. If Razorpay webhook fires (paid) → skip to AI analysis, no call needed
+4. If no payment after window → trigger voice bot
 
 **Fix:**
-- In `wf_field_collection.json` or the dispatch step in `wf_field_recommend.json`, send the customer a WhatsApp message with a Razorpay payment link when agent is dispatched
-- Message: "Our agent {name} will visit you shortly. You can also pay online before they arrive: {link}"
+- Add n8n Wait node (30 min) in the orchestrator after bounce detection before triggering voice bot
+- Check `case_status` after wait — if already `COLLECTED` (paid via Razorpay), skip voice bot
+- Files: `00_orchestrator.json`
 
-**Files to change:** `07_wf_field_collection.json`
+- [ ] Add Wait node (30 min) between bounce detection and voice bot trigger
+- [ ] Add IF node: if case already COLLECTED → skip voice bot, go to case analysis
 
-- [ ] Add Razorpay link creation node in field dispatch flow
-- [ ] Send WhatsApp with payment option + agent arrival notice
+---
+
+#### Gap 2 — Razorpay webhook missing: system never knows when payment is received
+**Problem:** Customer paid ₹6,400 three times during testing. System never detected any of them. Field agent gets dispatched regardless of payment.
+
+**Correct flow:**
+- Razorpay fires `payment_link.paid` webhook → n8n receives it
+- Extract `loan_id` from `reference_id` field (`LOAN-VJ-2024-009-<timestamp>`)
+- Mark case `COLLECTED`, trigger `wf_case_analysis` directly
+- Skip voice bot + OCR + field dispatch entirely
+
+**Fix:**
+- Add `razorpay-payment` webhook in orchestrator
+- Configure Razorpay Dashboard → Settings → Webhooks → URL: `{WEBHOOK_URL}/webhook/razorpay-payment`, event: `payment_link.paid`
+- Files: `00_orchestrator.json`
+
+- [ ] Add `razorpay-payment` webhook node to orchestrator
+- [ ] Extract loan_id from `reference_id`, mark COLLECTED, trigger case analysis
+- [ ] Document: update Razorpay webhook URL whenever ngrok restarts
+
+---
+
+#### Gap 3 — Razorpay link not saved to DB for most cases
+**Problem:** 8 of 11 cases have empty `payment_link_url`. `Create Payment Link` node in bounce detection fails silently on some runs — the node errors but `continueOnFail` allows it to pass, resulting in no link and no SMS.
+
+**Fix:**
+- Add explicit error check after `Create Payment Link` — if no `short_url`, log error and alert
+- Also save `payment_link_id` (e.g. `plink_ABC123`) to DB for webhook matching
+- Add `payment_link_id` column to `case_state`
+- Files: `03_wf_bounce_detection.json`, `postgres/init/01_case_state.sql`
+
+- [ ] Add `payment_link_id varchar` column to `case_state`
+- [ ] Save `payment_link_id` alongside `payment_link_url` in bounce detection
+- [ ] Add error node: alert if Razorpay link creation fails
+
+---
+
+#### Gap 4 — Field dispatch sends no digital payment option to customer
+**Problem:** When field agent is dispatched, customer only gets an agent visit. No Razorpay link, no UPI option. For both the demo and real use, customer should be able to pay digitally before the agent arrives.
+
+**Fix:**
+- In `wf_field_collection.json`, create a new Razorpay payment link when agent is dispatched
+- Send WhatsApp: *"Our agent {name} is on the way. You can also pay ₹{amount} online before they arrive: {link}"*
+- Files: `07_wf_field_collection.json`
+
+- [ ] Add Razorpay link creation node to field dispatch path
+- [ ] Send WhatsApp to customer with link + agent arrival notice
+
+---
+
+### 🟡 Important — affects demo quality
+
+#### Gap 5 — `Push to Field Agent App` hits a fake URL
+**Problem:** `wf_field_collection` dispatches to `http://field-agent-app-backend/api/dispatch` — always fails. `onError: continueRegularOutput` hides it. For demo, at minimum this should go nowhere gracefully.
+
+**Fix:** Either remove the node, replace with a WhatsApp to the agent, or add `continueOnFail: true` with a clear comment that this is a stub.
+
+- [ ] Replace fake URL with WhatsApp message to field agent number (or mark as intentional stub)
+
+---
+
+#### Gap 6 — Voice call has no retry if customer doesn't answer
+**Problem:** If customer doesn't pick up, case stays at `BOUNCED` forever. No retry, no escalation.
+
+**Fix:** In `wf_voice_bot_bounce`, if call status is `no-answer` or `busy`, schedule a retry after 2 hours (max 3 attempts), then escalate to field collection directly.
+
+- [ ] Add call outcome check — if no-answer → wait 2h → retry (max 3x)
+- [ ] After 3 failed attempts → escalate directly to field collection
+
+---
+
+#### Gap 7 — Next cycle monitor is scheduler-only, can't trigger manually
+**Problem:** `wf_next_cycle_monitor` runs at 8am daily. Can't be triggered from dashboard for demo. Cases sit in `NEXT_CYCLE` until the next morning.
+
+**Fix:** Add a webhook trigger to `wf_next_cycle_monitor` so it can be called from the frontend "Trigger" button, same as the bounce trigger.
+
+- [ ] Add Execute Workflow Trigger to `wf_next_cycle_monitor`
+- [ ] Add "Trigger NACH Check" button on dashboard for NEXT_CYCLE cases
+
+---
+
+#### Gap 8 — Tele-caller has no outbound call, only a form
+**Problem:** The tele-caller dashboard lets the tele-caller submit the e-mandate but there's no automated call to the customer first. In the real flow, the tele-caller should call the customer to confirm bank details before submitting.
+
+**Fix (demo):** Add a "Call Customer" button on the tele-caller page that triggers a Twilio call. For now, can be a simple outbound call with a script read out.
+
+- [ ] Add `POST /api/cases/{loan_id}/call-customer` backend endpoint
+- [ ] Add "Call Customer" button on TeleCaller page
+
+---
+
+#### Gap 9 — ngrok URL must be updated in 3 places on every restart
+**Problem:** Each ngrok restart requires updating: (1) n8n Variables → WEBHOOK_URL, (2) Twilio sandbox inbound URL, (3) Razorpay webhook URL. Easy to forget one and break the demo.
+
+**Fix (demo):** Write a `scripts/update_ngrok_url.py` script that takes the new URL and updates all three in one shot.
+
+- [ ] Script: accept ngrok URL arg, update n8n variable via API, print Twilio + Razorpay manual steps
+
+---
+
+### 🟢 Known / Acceptable for demo
+
+| # | Gap | Production Fix |
+|---|---|---|
+| 10 | `wf_next_cycle_monitor` only processes first NEXT_CYCLE loan | Add SplitInBatches node |
+| 11 | WhatsApp sandbox requires opt-in from customer | WhatsApp Business API |
+| 12 | No error handling / retry in any workflow | Phase 2: error nodes + exponential backoff |
+| 13 | No field agent mobile app (Push to Field Agent App is stub) | Phase 2: field agent app backend |
+| 14 | SQL injection via template interpolation in all Postgres nodes | Phase 2: parameterised queries (`$1`, `$2`) |
+| 15 | No auth on dashboard | Phase 2: Cognito |
+| 16 | Twilio Alice voice (not Polly.Aditi Hindi) | Paid Twilio account |
 
 ---
 
