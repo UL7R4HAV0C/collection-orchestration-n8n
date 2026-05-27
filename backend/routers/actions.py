@@ -1,3 +1,5 @@
+import os
+import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from n8n_client import call_n8n_webhook, post_n8n_webhook
@@ -104,3 +106,39 @@ async def trigger_next_cycle(loan_id: str):
         return {"success": True, "result": result}
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.post("/cases/{loan_id}/call-customer")
+async def call_customer(loan_id: str):
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT customer_phone, customer_name FROM case_state WHERE loan_id = $1", loan_id
+        )
+    if not row:
+        raise HTTPException(status_code=404, detail="Case not found")
+
+    account_sid = os.environ.get("TWILIO_ACCOUNT_SID", "")
+    auth_token = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    from_number = os.environ.get("TWILIO_PHONE_NUMBER", "")
+    webhook_url = os.environ.get("WEBHOOK_URL", "")
+
+    if not all([account_sid, auth_token, from_number, webhook_url]):
+        raise HTTPException(status_code=500, detail="Twilio env vars not configured in backend")
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        r = await client.post(
+            f"https://api.twilio.com/2010-04-01/Accounts/{account_sid}/Calls.json",
+            auth=(account_sid, auth_token),
+            data={
+                "To": row["customer_phone"],
+                "From": from_number,
+                "Url": f"{webhook_url}/webhook/twiml/pre-due",
+            },
+        )
+
+    if r.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail=f"Twilio error {r.status_code}: {r.text}")
+
+    call_data = r.json()
+    return {"call_sid": call_data["sid"], "status": call_data["status"], "to": row["customer_phone"]}

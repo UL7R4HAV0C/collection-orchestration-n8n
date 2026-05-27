@@ -76,6 +76,10 @@ services:
       N8N_BASE_URL: http://n8n:5678
       N8N_API_KEY: ${N8N_API_KEY}
       WORKFLOWS_DIR: /workflows
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN}
+      TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER}
+      WEBHOOK_URL: ${WEBHOOK_URL}
     depends_on:
       postgres:
         condition: service_healthy

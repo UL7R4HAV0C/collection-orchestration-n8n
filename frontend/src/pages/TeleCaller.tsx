@@ -24,8 +24,22 @@ export function TeleCaller() {
   const [loading, setLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [callState, setCallState] = useState<'idle' | 'calling' | 'called' | 'error'>('idle')
+  const [callError, setCallError] = useState<string | null>(null)
 
   const alreadySubmitted = !!c?.new_nach_bank
+
+  async function handleCall() {
+    setCallState('calling')
+    setCallError(null)
+    try {
+      await apiFetch(`/api/cases/${loanId}/call-customer`, { method: 'POST' })
+      setCallState('called')
+    } catch (e) {
+      setCallState('error')
+      setCallError(e instanceof Error ? e.message : 'Call failed')
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -61,6 +75,20 @@ export function TeleCaller() {
           )}
 
           <div className="border-t border-border pt-4">
+            <div className="mb-5 pb-5 border-b border-border">
+              <p className="text-[10px] font-semibold text-muted uppercase tracking-widest mb-3">Step 1 — Call Customer</p>
+              <Button
+                onPress={handleCall}
+                isLoading={callState === 'calling'}
+                isDisabled={callState === 'called'}
+                variant="bordered"
+                size="sm"
+                className="border-accent text-accent w-full"
+              >
+                {callState === 'called' ? 'Call Initiated ✓' : 'Call Customer'}
+              </Button>
+              {callState === 'error' && <p className="text-xs text-danger mt-2">{callError}</p>}
+            </div>
             {alreadySubmitted || submitted ? (
               <div className="space-y-4">
                 <Alert status="success">
