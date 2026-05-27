@@ -113,10 +113,16 @@ async def call_customer(loan_id: str):
     pool = await get_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT customer_phone, customer_name FROM case_state WHERE loan_id = $1", loan_id
+            "SELECT customer_phone, case_status FROM case_state WHERE loan_id = $1", loan_id
         )
     if not row:
         raise HTTPException(status_code=404, detail="Case not found")
+    # Gate on case status — tele-caller calls are only valid during NACH rehab
+    if row["case_status"] != "REHAB_ALLOCATED":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Case is '{row['case_status']}' — call-customer only valid for REHAB_ALLOCATED cases"
+        )
 
     account_sid = os.environ.get("TWILIO_ACCOUNT_SID", "")
     auth_token = os.environ.get("TWILIO_AUTH_TOKEN", "")
@@ -138,7 +144,9 @@ async def call_customer(loan_id: str):
         )
 
     if r.status_code not in (200, 201):
-        raise HTTPException(status_code=502, detail=f"Twilio error {r.status_code}: {r.text}")
+        # Log full Twilio error server-side; return generic message to client
+        print(f"[call-customer] Twilio error {r.status_code} for {loan_id}: {r.text}")
+        raise HTTPException(status_code=502, detail="Failed to initiate call")
 
     call_data = r.json()
     return {"call_sid": call_data["sid"], "status": call_data["status"], "to": row["customer_phone"]}
