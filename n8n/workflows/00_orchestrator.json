@@ -246,6 +246,7 @@
     {
       "id": "gap1-wait-001",
       "name": "Wait for Payment Window",
+      "notes": "1 min for demo/testing. Change to 30 min for production (amount: 30, unit: minutes).",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [990, 180],
