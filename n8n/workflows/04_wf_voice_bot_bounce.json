@@ -32,7 +32,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT c.id as case_id, c.loan_id, c.customer_name, c.customer_phone, c.emi_amount, c.nach_return_code FROM case_state c WHERE c.case_status = 'BOUNCED' AND c.bounce_date::date = CURRENT_DATE - 1"
+        "query": "SELECT c.id as case_id, c.loan_id, c.customer_name, c.customer_phone, c.emi_amount, c.nach_return_code FROM case_state c WHERE c.case_status = 'BOUNCED' AND c.bounce_date::date = CURRENT_DATE - 1 AND COALESCE(c.voice_call_attempts, 0) < 3"
       },
       "credentials": {
         "postgres": {
@@ -87,13 +87,46 @@
       }
     },
     {
+      "id": "gap6-if-001",
+      "name": "IF No Answer?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [940, 180],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "no-answer",
+              "operator": { "type": "string", "operation": "equals" }
+            },
+            {
+              "id": "2",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "busy",
+              "operator": { "type": "string", "operation": "equals" }
+            },
+            {
+              "id": "3",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "failed",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "or"
+        }
+      }
+    },
+    {
       "id": "d4e5f6a7-0004-0004-0004-000000000004",
       "name": "Log Call Initiated",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        940,
-        180
+        1170,
+        300
       ],
       "parameters": {
         "operation": "executeQuery",
@@ -103,6 +136,95 @@
         "postgres": {
           "id": "1",
           "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "gap6-pg-001",
+      "name": "Increment Call Attempts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1170, 60],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE case_state SET voice_call_attempts = COALESCE(voice_call_attempts, 0) + 1, updated_at = now() WHERE loan_id = '{{ $('Get Bounced Cases').item.json.loan_id }}' RETURNING loan_id, voice_call_attempts"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "gap6-if-002",
+      "name": "IF Attempts < 3?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1400, 60],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.voice_call_attempts }}",
+              "rightValue": 3,
+              "operator": { "type": "number", "operation": "lt" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "gap6-wait-001",
+      "name": "Wait 2 Hours Before Retry",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1630, 20],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 2,
+        "unit": "hours"
+      }
+    },
+    {
+      "id": "gap6-http-001",
+      "name": "Retry via Orchestrator",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1860, 20],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $vars.WEBHOOK_URL }}/webhook/orchestrator/nach-bounce",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ JSON.stringify({ loan_id: $('Get Bounced Cases').item.json.loan_id }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "gap6-wf-001",
+      "name": "Escalate to Field Recommend",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1630, 120],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "Z7p9sDC7gE7QdfZH",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $('Get Bounced Cases').item.json.loan_id }}"
+          }
         }
       }
     },
@@ -173,7 +295,7 @@
         420
       ],
       "parameters": {
-        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\nconst loanId = ($json.query && $json.query.loan_id) || '';\n\n// recordingStatusCallback on <Record> fires when the customer's recording\n// (after the beep only) is ready to download \u2014 not the full call.\n// action fires immediately on hang-up \u2014 just returns a clean hangup.\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your E M I could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\"' +\n    ' action=\"' + webhookUrl + '/webhook/twiml/recording-done\" method=\"POST\"' +\n    ' recordingStatusCallback=\"' + webhookUrl + '/webhook/voice-outcome?loan_id=' + loanId + '\"' +\n    ' recordingStatusCallbackMethod=\"POST\"' +\n    ' recordingStatusCallbackEvent=\"completed\"' +\n  ' />' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
+        "jsCode": "const webhookUrl = $vars.WEBHOOK_URL;\nconst loanId = ($json.query && $json.query.loan_id) || '';\n\n// recordingStatusCallback on <Record> fires when the customer's recording\n// (after the beep only) is ready to download — not the full call.\n// action fires immediately on hang-up — just returns a clean hangup.\nconst twiml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>' +\n  '<Say voice=\"alice\" language=\"en-IN\">Hi, this is the Collections Team. We noticed your E M I could not be processed yesterday. Could you help us understand what happened? Please speak after the beep.</Say>' +\n  '<Record maxLength=\"30\" playBeep=\"true\"' +\n    ' action=\"' + webhookUrl + '/webhook/twiml/recording-done\" method=\"POST\"' +\n    ' recordingStatusCallback=\"' + webhookUrl + '/webhook/voice-outcome?loan_id=' + loanId + '\"' +\n    ' recordingStatusCallbackMethod=\"POST\"' +\n    ' recordingStatusCallbackEvent=\"completed\"' +\n  ' />' +\n  '</Response>';\n\nreturn [{ json: { twiml } }];"
       }
     },
     {
@@ -382,7 +504,7 @@
         560
       ],
       "parameters": {
-        "jsCode": "const https = require('https');\nconst keyId = $env.RAZORPAY_KEY_ID;\nconst keySecret = $env.RAZORPAY_KEY_SECRET;\n\nif (!keyId || !keySecret) throw new Error('RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET not set');\n\nconst payload = JSON.stringify({\n  amount: Math.round(($json.emi_amount || 0) * 100),\n  currency: 'INR',\n  reference_id: $json.loan_id + '-alt-' + Date.now(),\n  description: 'Alternate EMI payment \u2014 ' + $json.loan_id,\n  notify: { sms: false },\n  reminder_enable: false\n});\nconst auth = 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64');\n\nconst result = await new Promise((resolve, reject) => {\n  const req = https.request({\n    hostname: 'api.razorpay.com',\n    path: '/v1/payment_links/',\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json', 'Authorization': auth, 'Content-Length': Buffer.byteLength(payload) }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => { try { resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) }); } catch(e) { resolve({ status: res.statusCode, body: {} }); } });\n  });\n  req.on('error', reject);\n  req.end(payload);\n});\n\nif (result.status !== 200 || !result.body.short_url) {\n  throw new Error('Razorpay ' + result.status + ': ' + (result.body.error && result.body.error.description || 'no short_url'));\n}\n\nreturn [{ json: { short_url: result.body.short_url, loan_id: $json.loan_id, customer_phone: $json.customer_phone } }];"
+        "jsCode": "const https = require('https');\nconst keyId = $env.RAZORPAY_KEY_ID;\nconst keySecret = $env.RAZORPAY_KEY_SECRET;\n\nif (!keyId || !keySecret) throw new Error('RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET not set');\n\nconst payload = JSON.stringify({\n  amount: Math.round(($json.emi_amount || 0) * 100),\n  currency: 'INR',\n  reference_id: $json.loan_id + '-alt-' + Date.now(),\n  description: 'Alternate EMI payment — ' + $json.loan_id,\n  notify: { sms: false },\n  reminder_enable: false\n});\nconst auth = 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64');\n\nconst result = await new Promise((resolve, reject) => {\n  const req = https.request({\n    hostname: 'api.razorpay.com',\n    path: '/v1/payment_links/',\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json', 'Authorization': auth, 'Content-Length': Buffer.byteLength(payload) }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => { try { resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) }); } catch(e) { resolve({ status: res.statusCode, body: {} }); } });\n  });\n  req.on('error', reject);\n  req.end(payload);\n});\n\nif (result.status !== 200 || !result.body.short_url) {\n  throw new Error('Razorpay ' + result.status + ': ' + (result.body.error && result.body.error.description || 'no short_url'));\n}\n\nreturn [{ json: { short_url: result.body.short_url, loan_id: $json.loan_id, customer_phone: $json.customer_phone } }];"
       }
     },
     {
@@ -398,7 +520,7 @@
         "operation": "send",
         "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
         "to": "={{ $json.customer_phone }}",
-        "message": "=We're sorry to hear about your account issue. Please use this link to pay your EMI from another method: {{ $json.short_url }} (valid 24hrs) \u2014 Collections Team"
+        "message": "=We're sorry to hear about your account issue. Please use this link to pay your EMI from another method: {{ $json.short_url }} (valid 24hrs) — Collections Team"
       },
       "credentials": {
         "twilioApi": {
@@ -556,7 +678,7 @@
         "operation": "send",
         "from": "whatsapp:+14155238886",
         "to": "=whatsapp:{{ $json.customer_phone }}",
-        "message": "=Hi {{ $json.customer_name }}, thank you for speaking with us. To help resolve your EMI issue faster, please send a screenshot of your bank notification or account statement as proof. Reply to this message with the image. \u2014 Collections Team"
+        "message": "=Hi {{ $json.customer_name }}, thank you for speaking with us. To help resolve your EMI issue faster, please send a screenshot of your bank notification or account statement as proof. Reply to this message with the image. — Collections Team"
       },
       "credentials": {
         "twilioApi": {
@@ -613,7 +735,65 @@
       "main": [
         [
           {
+            "node": "IF No Answer?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF No Answer?": {
+      "main": [
+        [
+          {
+            "node": "Increment Call Attempts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Log Call Initiated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Call Attempts": {
+      "main": [
+        [
+          {
+            "node": "IF Attempts < 3?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Attempts < 3?": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 Hours Before Retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Escalate to Field Recommend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 Hours Before Retry": {
+      "main": [
+        [
+          {
+            "node": "Retry via Orchestrator",
             "type": "main",
             "index": 0
           }
