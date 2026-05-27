@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS case_state (
   voice_reason_explanation TEXT,
   payment_link_url        VARCHAR,
   payment_link_expiry     TIMESTAMPTZ,
+  payment_link_id         VARCHAR(100),
+  voice_call_attempts     INT DEFAULT 0,
 
   -- OCR EVIDENCE (written by wf_ocr_screenshot)
   ocr_extracted_text      TEXT,
