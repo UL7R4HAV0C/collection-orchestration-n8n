@@ -1,5 +1,5 @@
 {
-  "name": "Orchestrator \u2014 Collections",
+  "name": "Orchestrator — Collections",
   "nodes": [
     {
       "id": "e1f2a3b4-0000-0000-0000-000000000001",
@@ -244,13 +244,62 @@
       }
     },
     {
+      "id": "gap1-wait-001",
+      "name": "Wait for Payment Window",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [990, 180],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1,
+        "unit": "minutes"
+      }
+    },
+    {
+      "id": "gap1-pg-001",
+      "name": "Check Payment Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1220, 180],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT case_status FROM case_state WHERE loan_id = '{{ $json.loan_id }}' ORDER BY created_at DESC LIMIT 1"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "gap1-if-001",
+      "name": "IF Already Paid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1450, 180],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.case_status }}",
+              "rightValue": "COLLECTED",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
       "id": "e1f2a3b4-0000-0000-0000-000000000008",
       "name": "Call wf_voice_bot_bounce",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        990,
-        180
+        1680,
+        100
       ],
       "parameters": {
         "source": "database",
@@ -404,6 +453,87 @@
           }
         }
       }
+    },
+    {
+      "id": "gap2-webhook-001",
+      "name": "Razorpay Payment Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 600],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "razorpay-payment",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "gap2-set-001",
+      "name": "Extract Loan ID from Razorpay",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 600],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "loan_id",
+              "value": "={{ $json.body.payload.payment_link.entity.reference_id.replace(/-\\d+$/, '') }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "payment_link_id",
+              "value": "={{ $json.body.payload.payment_link.entity.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "gap2-pg-001",
+      "name": "Mark Case Collected via Razorpay",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [710, 600],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE case_state SET case_status = 'COLLECTED', field_status = 'COLLECTED', field_collected_at = now(), field_receipt_number = 'RPAY-' || substring(md5(random()::text), 1, 8), updated_at = now() WHERE loan_id = '{{ $json.loan_id }}' RETURNING loan_id, case_status"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "gap2-wf-001",
+      "name": "Call wf_case_analysis (Razorpay)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [940, 600],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "7Bgw5IOLXcEzPlqm",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "loan_id": "={{ $('Extract Loan ID from Razorpay').item.json.loan_id }}"
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -453,48 +583,12 @@
     },
     "Route by Status": {
       "main": [
-        [
-          {
-            "node": "Call wf_voice_bot_bounce",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Call wf_ocr_screenshot",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Call wf_field_recommend",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Call wf_case_analysis",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Call wf_tele_rehab",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Call wf_next_cycle_monitor",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{"node": "Wait for Payment Window", "type": "main", "index": 0}],
+        [{"node": "Call wf_ocr_screenshot", "type": "main", "index": 0}],
+        [{"node": "Call wf_field_recommend", "type": "main", "index": 0}],
+        [{"node": "Call wf_case_analysis", "type": "main", "index": 0}],
+        [{"node": "Call wf_tele_rehab", "type": "main", "index": 0}],
+        [{"node": "Call wf_next_cycle_monitor", "type": "main", "index": 0}]
       ]
     },
     "Read Case Status": {
@@ -507,6 +601,27 @@
           }
         ]
       ]
+    },
+    "Wait for Payment Window": {
+      "main": [[{"node": "Check Payment Status", "type": "main", "index": 0}]]
+    },
+    "Check Payment Status": {
+      "main": [[{"node": "IF Already Paid?", "type": "main", "index": 0}]]
+    },
+    "IF Already Paid?": {
+      "main": [
+        [{"node": "Call wf_case_analysis", "type": "main", "index": 0}],
+        [{"node": "Call wf_voice_bot_bounce", "type": "main", "index": 0}]
+      ]
+    },
+    "Razorpay Payment Trigger": {
+      "main": [[{"node": "Extract Loan ID from Razorpay", "type": "main", "index": 0}]]
+    },
+    "Extract Loan ID from Razorpay": {
+      "main": [[{"node": "Mark Case Collected via Razorpay", "type": "main", "index": 0}]]
+    },
+    "Mark Case Collected via Razorpay": {
+      "main": [[{"node": "Call wf_case_analysis (Razorpay)", "type": "main", "index": 0}]]
     }
   },
   "settings": {
