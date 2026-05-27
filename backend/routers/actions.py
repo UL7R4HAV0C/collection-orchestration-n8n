@@ -83,3 +83,24 @@ async def submit_emandate(loan_id: str, body: SubmitEmandateBody):
         return {"success": True, "result": result}
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.post("/cases/{loan_id}/trigger-next-cycle")
+async def trigger_next_cycle(loan_id: str):
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT case_status FROM case_state WHERE loan_id = $1", loan_id
+        )
+    if not row:
+        raise HTTPException(status_code=404, detail="Case not found")
+    if row["case_status"] != "NEXT_CYCLE":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Case is '{row['case_status']}' — trigger-next-cycle only works for NEXT_CYCLE cases"
+        )
+    try:
+        result = await post_n8n_webhook("trigger-next-cycle", {})
+        return {"success": True, "result": result}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))

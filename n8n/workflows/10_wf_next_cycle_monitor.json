@@ -51,6 +51,19 @@
       }
     },
     {
+      "id": "gap7-webhook-001",
+      "name": "Manual NACH Check Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 380],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "trigger-next-cycle",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
       "id": "d0e1f2a3-0010-0010-0010-000000000004",
       "name": "Daily Next Cycle Check",
       "type": "n8n-nodes-base.scheduleTrigger",
@@ -179,6 +192,9 @@
           }
         ]
       ]
+    },
+    "Manual NACH Check Trigger": {
+      "main": [[{"node": "Get Next Cycle Cases", "type": "main", "index": 0}]]
     },
     "Daily Next Cycle Check": {
       "main": [

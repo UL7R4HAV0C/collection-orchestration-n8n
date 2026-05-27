@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Chip } from '@heroui/react'
+import { Chip, Button } from '@heroui/react'
+import { apiFetch } from '../lib/api'
 import { Shell } from '../components/layout/Shell'
 import { StatusBadge } from '../components/StatusBadge'
 import { RiskBadge } from '../components/RiskBadge'
@@ -28,6 +30,41 @@ function fmtTs(s: string | null) {
   return new Date(s).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
+function NachCheckButton({ loanId }: { loanId: string }) {
+  const [loading, setLoading] = useState(false)
+  const [done, setDone] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  async function handleClick() {
+    setLoading(true)
+    setErr(null)
+    try {
+      await apiFetch(`/api/cases/${loanId}/trigger-next-cycle`, { method: 'POST' })
+      setDone(true)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="mb-4 flex items-center gap-3">
+      <Button
+        onPress={handleClick}
+        isLoading={loading}
+        isDisabled={done}
+        variant="bordered"
+        size="sm"
+        className="border-accent text-accent"
+      >
+        {done ? 'NACH Check Triggered ✓' : 'Trigger NACH Check'}
+      </Button>
+      {err && <span className="text-xs text-danger">{err}</span>}
+    </div>
+  )
+}
+
 export function CaseDetail() {
   const { loanId } = useParams<{ loanId: string }>()
   const { data: c, lastUpdated } = useCase(loanId!)
@@ -49,6 +86,10 @@ export function CaseDetail() {
         <StatusBadge status={c.case_status} />
         <RiskBadge risk={c.risk_priority} />
       </div>
+
+      {c.case_status === 'NEXT_CYCLE' && (
+        <NachCheckButton loanId={c.loan_id} />
+      )}
 
       <div className="grid grid-cols-[280px_1fr] gap-5 mb-5">
         <PhaseTimeline caseData={c} />
