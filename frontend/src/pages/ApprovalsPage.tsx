@@ -20,12 +20,14 @@ export function ApprovalsPage() {
 
   return (
     <div className="home">
-      <header className="page-head" style={{ marginBottom: 0 }}>
-        <div>
-          <h1>Field visits</h1>
-          <p>No agent leaves until a supervisor approves the visit.</p>
-        </div>
-      </header>
+      <div className="band on-dark">
+        <header className="page-head">
+          <div>
+            <h1>Field visits</h1>
+            <p>No agent leaves until a supervisor approves the visit.</p>
+          </div>
+        </header>
+      </div>
       {pending.length > 0 && <WaitingBoard cases={pending} title="Waiting for your approval" />}
       <section className="panel">
         <h2>Agents out now</h2>

@@ -8,12 +8,14 @@ export function ActivityPage() {
   const { data, error, refetch } = useQuery(activityQuery())
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>Activity</h1>
-          <p>The latest 200 events with a recorded time.</p>
-        </div>
-      </header>
+      <div className="band on-dark">
+        <header className="page-head">
+          <div>
+            <h1>Activity</h1>
+            <p>The latest 200 events with a recorded time.</p>
+          </div>
+        </header>
+      </div>
       {data ? (
         <div className="panel">
           {data.length ? (

@@ -32,12 +32,14 @@ export function RunsPage() {
   const { data, error, refetch } = useQuery(runsQuery)
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>Automation runs</h1>
-          <p>The last 50 workflow runs in n8n. Open one to see which steps ran.</p>
-        </div>
-      </header>
+      <div className="band on-dark">
+        <header className="page-head">
+          <div>
+            <h1>Automation runs</h1>
+            <p>The last 50 workflow runs in n8n. Open one to see which steps ran.</p>
+          </div>
+        </header>
+      </div>
       {!data ? (
         error ? (
           <LoadError error={error} retry={refetch} />
