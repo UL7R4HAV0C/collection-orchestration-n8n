@@ -779,6 +779,15 @@ td .sub {
   .stop > .stop-waiting {
     grid-column: 4;
   }
+  .stop-figure,
+  .stop-waiting {
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+  button.stop {
+    gap: 0 0.6rem;
+    padding-right: 0;
+  }
   .stop-amount,
   .stop > .coaches {
     display: none;
