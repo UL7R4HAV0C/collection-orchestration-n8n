@@ -9,6 +9,7 @@ Inserts 8 cases spread across all pipeline stages.
 Pass --reset to delete seeded cases before reinserting.
 """
 
+import os
 import sys
 import argparse
 import psycopg2
@@ -19,7 +20,7 @@ DB = {
     "port": 5433,
     "dbname": "n8n",
     "user": "n8n",
-    "password": "<POSTGRES_PASSWORD>",
+    "password": os.environ["POSTGRES_PASSWORD"],
 }
 
 PHONE = "+910000000000"  # keep demo number
