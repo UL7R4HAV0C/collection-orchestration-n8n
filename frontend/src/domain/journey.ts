@@ -17,13 +17,13 @@ export const STOPS: Stop[] = [
 ]
 
 export const STATUS_LABEL: Record<CaseStatus, string> = {
-  PRE_DUE: 'Not due yet',
+  PRE_DUE: 'No bounce recorded',
   BOUNCED: 'Payment bounced',
   REASON_DISCOVERED: 'Reason found',
   OCR_CONFIRMED: 'Bank message checked',
   FIELD_PENDING: 'Awaiting approval',
   FIELD_DISPATCHED: 'Agent sent',
-  COLLECTED: 'Cash collected',
+  COLLECTED: 'Payment collected',
   REHAB_ALLOCATED: 'Needs new mandate',
   NACH_REREGISTERED: 'Mandate submitted',
   NEXT_CYCLE: 'Debit to confirm',
@@ -101,12 +101,12 @@ export function stepsFor(stop: StopId, c: CaseFull): Step[] {
     case 'field':
       return [
         { label: 'Visit approved', done: !!c.supervisor_approved_at },
-        { label: 'Cash collected', done: !!c.field_collected_at },
+        { label: 'Payment collected', done: !!c.field_collected_at },
       ]
     case 'mandate':
       return [
         { label: 'Case analysed', done: !!c.ai_resolution_path },
-        { label: 'Mandate submitted', done: !!c.new_nach_bank },
+        { label: 'Mandate submitted', done: !!c.new_nach_bank && c.case_status !== 'REHAB_ALLOCATED' },
       ]
     case 'next':
       return [{ label: 'Debit cleared', done: !!c.case_closed_at }]

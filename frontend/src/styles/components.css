@@ -588,6 +588,10 @@ td .sub {
   color: #7d1510;
 }
 
+.stale-note {
+  margin-top: 1.5rem;
+}
+
 /* Dialog */
 .overlay {
   position: fixed;

@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { ApiError } from '../api/client'
-import { caseQuery } from '../api/queries'
+import { caseQuery, useLastActionError } from '../api/queries'
 import type { CaseFull } from '../domain/case'
 import { money, phone } from '../domain/format'
 import { CaseLine } from './Line'
-import { LoadError, Loading } from './States'
+import { ErrorNote, LoadError, Loading, Stale } from './States'
 import { HighPriority, StatusTag } from './Tags'
 import { usePageTitle } from './usePageTitle'
 
@@ -27,6 +27,7 @@ export function CaseFrame({
   children: (c: CaseFull) => ReactNode
 }) {
   const { data: c, error, refetch } = useQuery(caseQuery(loanId))
+  const actionError = useLastActionError(loanId)
 
   const back = backToCase ? (
     <Link to="/cases/$loanId" params={{ loanId }} className="back">
@@ -98,6 +99,12 @@ export function CaseFrame({
         </header>
         {showLine && <CaseLine value={c} />}
       </div>
+      <Stale error={error} />
+      {actionError && (
+        <div className="stale-note">
+          <ErrorNote error={actionError} />
+        </div>
+      )}
       {children(c)}
     </>
   )

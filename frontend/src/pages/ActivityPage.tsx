@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { activityQuery } from '../api/queries'
 import { byDay, EventList } from '../components/EventList'
 import { PageHead } from '../components/PageHead'
-import { Empty, LoadError, Loading } from '../components/States'
+import { Empty, LoadError, Loading, Stale } from '../components/States'
 import { day } from '../domain/format'
 
 export function ActivityPage() {
@@ -10,6 +10,7 @@ export function ActivityPage() {
   return (
     <>
       <PageHead title="Activity" text="The latest 200 events with a recorded time." />
+      {data && <Stale error={error} />}
       {data ? (
         <div className="panel">
           {data.length ? (

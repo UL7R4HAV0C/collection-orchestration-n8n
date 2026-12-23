@@ -4,7 +4,7 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { runQuery, runsQuery } from '../api/queries'
 import { PageHead } from '../components/PageHead'
-import { Empty, ErrorNote, LoadError, Loading } from '../components/States'
+import { Empty, ErrorNote, LoadError, Loading, Stale } from '../components/States'
 import { dayTime, duration } from '../domain/format'
 
 const route = getRouteApi('/executions')
@@ -38,6 +38,7 @@ export function RunsPage() {
         title="Automation runs"
         text="The last 50 workflow runs in n8n. Open one to see which steps ran."
       />
+      {data && <Stale error={error} />}
       {!data ? (
         error ? (
           <LoadError error={error} retry={refetch} />
@@ -91,13 +92,14 @@ function RunDetail({ id }: { id: string }) {
   useEffect(() => {
     if (loaded) heading.current?.focus()
   }, [loaded])
-  if (error) return <ErrorNote error={error} />
+  if (!data && error) return <ErrorNote error={error} />
   if (!data) return <Loading label="Loading the run" heights={[40, 300]} />
   return (
     <>
       <h2 ref={heading} tabIndex={-1}>
         {data.workflow_name}
       </h2>
+      <Stale error={error} />
       <p className="run-meta">
         <State status={data.status} />{' '}
         <span>

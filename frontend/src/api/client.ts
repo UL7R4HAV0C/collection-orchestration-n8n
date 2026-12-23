@@ -1,5 +1,3 @@
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
-
 export class ApiError extends Error {
   readonly status: number
 
@@ -19,7 +17,11 @@ function detailOf(body: unknown): string | null {
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(BASE + path, { headers: { 'Content-Type': 'application/json' }, ...init })
+    response = await fetch(path, {
+      // The server refuses actions without X-Dashboard, which other websites cannot send.
+      headers: { 'Content-Type': 'application/json', 'X-Dashboard': '1' },
+      ...init,
+    })
   } catch {
     throw new ApiError(0, 'The collections server did not answer. Check that it is running.')
   }

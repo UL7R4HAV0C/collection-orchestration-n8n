@@ -14,7 +14,7 @@ export function WhyItFailed({ c }: { c: CaseFull }) {
   return (
     <section>
       <h2>Why the payment failed</h2>
-      {!c.bounce_date && <p>It has not failed. The EMI is due on {day(c.emi_due_date)}.</p>}
+      {!c.bounce_date && <p>No bounce is recorded. EMI due date: {day(c.emi_due_date)}.</p>}
       {words && isTranscript && (
         <figure>
           <figcaption>Customer, on the call</figcaption>

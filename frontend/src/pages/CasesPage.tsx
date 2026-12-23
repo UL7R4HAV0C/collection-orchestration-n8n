@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, CaretUpDown, MagnifyingGlass } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { casesQuery } from '../api/queries'
 import { NetworkLine } from '../components/Line'
 import { PageHead } from '../components/PageHead'
@@ -36,6 +36,10 @@ export function CasesPage() {
   const { data, error, refetch } = useQuery(casesQuery)
   // Router updates arrive a moment later, so typing keeps its own state.
   const [text, setText] = useState(filter.text ?? '')
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (document.activeElement !== box.current) setText(filter.text ?? '')
+  }, [filter.text])
   const stops = useMemo(() => summariseStops(data ?? []), [data])
 
   if (!data) {
@@ -108,6 +112,7 @@ export function CasesPage() {
           <div className="input-icon search">
             <MagnifyingGlass size={18} weight="bold" aria-hidden />
             <input
+              ref={box}
               type="search"
               className="input"
               aria-label="Search cases"

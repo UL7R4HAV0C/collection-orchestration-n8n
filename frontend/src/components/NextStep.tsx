@@ -50,8 +50,8 @@ export function NextStep({ c }: { c: CaseFull }) {
           Nothing to do yet
         </h2>
         <p>
-          {money(c.emi_amount)} is due on {day(c.emi_due_date)}. To see what happens when a payment fails,
-          simulate a bounce.
+          The EMI of {money(c.emi_amount)} has the due date {day(c.emi_due_date)}. To see what happens when a
+          payment fails, simulate a bounce.
         </p>
         <div className="stack">
           <div className="field">
@@ -172,7 +172,10 @@ export function NextStep({ c }: { c: CaseFull }) {
               title="Did the debit fail?"
               confirm="Yes, set up again"
             >
-              <p>The case goes back to mandate repair so a new account can be agreed.</p>
+              <p>
+                The case goes back to mandate repair so a new account can be agreed. The customer is not
+                contacted.
+              </p>
             </ConfirmAction>
             <ConfirmAction
               loanId={c.loan_id}

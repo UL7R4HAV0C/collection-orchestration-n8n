@@ -1,8 +1,20 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  QueryClient,
+  queryOptions,
+  useMutation,
+  useMutationState,
+  useQueryClient,
+} from '@tanstack/react-query'
 import type { ActivityEvent, CaseFull, CaseSummary, Run, RunSummary } from '../domain/case'
 import { ApiError, post, request } from './client'
 
 const POLL_MS = 5000
+
+/** 'always' keeps requests failing loudly when the network drops, instead of quietly waiting to send them later. */
+export const createQueryClient = () =>
+  new QueryClient({
+    defaultOptions: { queries: { networkMode: 'always' }, mutations: { networkMode: 'always' } },
+  })
 
 const retry = (count: number, error: Error) =>
   !(error instanceof ApiError && error.status === 404) && count < 1
@@ -39,7 +51,13 @@ export const runsQuery = queryOptions({
 })
 
 export const runQuery = (id: string) =>
-  queryOptions({ queryKey: ['run', id], queryFn: () => request<Run>(`/api/executions/${id}`), retry })
+  queryOptions({
+    queryKey: ['run', id],
+    queryFn: () => request<Run>(`/api/executions/${encodeURIComponent(id)}`),
+    refetchInterval: ({ state }) =>
+      ['running', 'waiting', 'new'].includes(state.data?.status ?? '') ? POLL_MS : false,
+    retry,
+  })
 
 export type CaseAction =
   | 'trigger-bounce'
@@ -53,15 +71,27 @@ export type CaseAction =
 
 export function useCaseAction(loanId: string, action: CaseAction) {
   const client = useQueryClient()
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ['cases'] }),
+      client.invalidateQueries({ queryKey: ['case', loanId] }),
+      client.invalidateQueries({ queryKey: ['activity'] }),
+    ])
   return useMutation({
+    mutationKey: ['case-action', loanId],
     mutationFn: (body?: Record<string, string | boolean>) =>
       post<unknown>(`/api/cases/${encodeURIComponent(loanId)}/${action}`, body),
-    // A failed workflow may still have changed the case, so refresh either way.
-    onSettled: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: ['cases'] }),
-        client.invalidateQueries({ queryKey: ['case', loanId] }),
-        client.invalidateQueries({ queryKey: ['activity'] }),
-      ]),
+    onSuccess: refresh,
+    // A failed workflow may still have changed the case. Do not wait, so the error shows at once.
+    onError: () => void refresh(),
   })
+}
+
+/** The error of the latest action on a case. It outlives the dialog, which closes if the case moves on. */
+export function useLastActionError(loanId: string): Error | null {
+  const errors = useMutationState({
+    filters: { mutationKey: ['case-action', loanId] },
+    select: (mutation) => mutation.state.error,
+  })
+  return errors.at(-1) ?? null
 }

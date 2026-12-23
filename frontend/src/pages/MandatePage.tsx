@@ -154,7 +154,8 @@ function MandateForm({ c }: { c: CaseFull }) {
         confirm="Submit mandate"
       >
         <p>
-          {bank} account ending <b>{digits}</b>, {type}. The next debit will be tried on this account.
+          {bank} account ending <b>{digits}</b>, {type}. This records the details for the next debit. The
+          customer is not contacted.
         </p>
       </ConfirmAction>
     </section>

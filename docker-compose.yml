@@ -13,7 +13,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d n8n"]
       interval: 5s
@@ -24,7 +24,7 @@ services:
     image: n8nio/n8n:2.20.6
     restart: always
     ports:
-      - "5679:5678"
+      - "127.0.0.1:5679:5678"
     environment:
       - DB_TYPE=postgresdb
       - DB_POSTGRESDB_HOST=postgres
@@ -47,6 +47,16 @@ services:
       - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET}
       - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - NODE_FUNCTION_ALLOW_BUILTIN=https,crypto
+      - INTERNAL_WEBHOOK_KEY=${INTERNAL_WEBHOOK_KEY:-}
+      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN:-}
+      - TWILIO_WHATSAPP_NUMBER=${TWILIO_WHATSAPP_NUMBER:-}
+      - SUPERVISOR_PHONE=${SUPERVISOR_PHONE:-}
+      - TELE_CALLER_PHONE=${TELE_CALLER_PHONE:-}
+      - FIELD_AGENT_PHONE=${FIELD_AGENT_PHONE:-}
+      - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:5173}
+      - PAYMENT_WAIT_SECONDS=${PAYMENT_WAIT_SECONDS:-60}
+      - CALL_RETRY_MINUTES=${CALL_RETRY_MINUTES:-120}
+      - CASE_ANALYSIS_API_URL=${CASE_ANALYSIS_API_URL:-}
     volumes:
       - n8n_data:/home/node/.n8n
     depends_on:
@@ -60,22 +70,21 @@ services:
       PGADMIN_DEFAULT_EMAIL: admin@collections.local
       PGADMIN_DEFAULT_PASSWORD: admin
     ports:
-      - "5050:80"
+      - "127.0.0.1:5050:80"
     depends_on:
       - postgres
 
   backend:
     build: ./backend
     ports:
-      - "8000:8000"
+      # This computer only: the API has no login. The dashboard reaches it inside Docker.
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./backend:/app
-      - ./n8n/workflows:/workflows:ro
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/n8n
       N8N_BASE_URL: http://n8n:5678
       N8N_API_KEY: ${N8N_API_KEY}
-      WORKFLOWS_DIR: /workflows
       TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID}
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN}
       TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER}
@@ -94,6 +103,7 @@ services:
       - /app/node_modules
     environment:
       USE_POLLING: "true"
+      DASHBOARD_URL: ${DASHBOARD_URL:-}
     depends_on:
       - backend
 

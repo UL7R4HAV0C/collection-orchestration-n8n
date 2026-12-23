@@ -3,8 +3,10 @@ const TIME_ZONE = 'Asia/Kolkata'
 const rupees = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
+  minimumFractionDigits: 0,
   maximumFractionDigits: 0,
 })
+const rupeesAndPaise = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const dayFormat = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',
@@ -18,7 +20,9 @@ const timeFormat = new Intl.DateTimeFormat('en-IN', {
 })
 
 export function money(amount: number | null | undefined): string {
-  return amount == null ? 'Not recorded' : rupees.format(Number(amount))
+  if (amount == null) return 'Not recorded'
+  const value = Number(amount)
+  return (Number.isInteger(value) ? rupees : rupeesAndPaise).format(value)
 }
 
 /** Postgres timestamps can arrive as "2026-05-27 08:53:09+00:00", which not every browser parses. */

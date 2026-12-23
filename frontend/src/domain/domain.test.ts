@@ -18,6 +18,7 @@ const make = (value: Partial<CaseSummary>) =>
 describe('format', () => {
   it('uses Indian grouping and never shows a made-up zero', () => {
     expect(money(137650)).toBe('₹1,37,650')
+    expect(money(12400.5)).toBe('₹12,400.50')
     expect(money(null)).toBe('Not recorded')
   })
   it('turns codes into words and leaves sentences alone', () => {

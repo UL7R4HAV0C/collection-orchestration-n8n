@@ -34,6 +34,17 @@ export function ErrorNote({ error }: { error: Error | null }) {
   )
 }
 
+/** Shown above data that is still on screen but could not be refreshed. */
+export function Stale({ error }: { error: Error | null }) {
+  if (!error) return null
+  return (
+    <p className="note bad stale-note" role="alert">
+      <WarningCircle size={22} weight="fill" aria-hidden />
+      <span>Not updating, so this may be out of date. {error.message}</span>
+    </p>
+  )
+}
+
 /** A form problem, linked to its field with aria-describedby. */
 export function Problem({ id, children }: { id: string; children: string | null | false }) {
   return (

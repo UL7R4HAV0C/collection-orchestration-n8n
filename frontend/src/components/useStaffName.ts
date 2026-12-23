@@ -16,7 +16,7 @@ export function useStaffName() {
 
 export function nameProblem(name: string): string | null {
   if (!name.trim()) return 'Enter your name so the record shows who did this.'
-  if (!/^[\p{L}\p{M}\p{N}_ .-]{1,60}$/u.test(name.trim()))
-    return 'Use only letters, numbers, spaces, dots and hyphens.'
+  if (!/^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_ .'’-]{0,59}$/u.test(name.trim()))
+    return 'Use only letters, numbers, spaces, dots, apostrophes and hyphens.'
   return null
 }
