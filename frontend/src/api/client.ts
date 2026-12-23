@@ -25,7 +25,10 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new ApiError(response.status, detailOf(body) ?? `The server answered with an error (${response.status}).`)
+    throw new ApiError(
+      response.status,
+      detailOf(body) ?? `The server answered with an error (${response.status}).`,
+    )
   }
   return body as T
 }

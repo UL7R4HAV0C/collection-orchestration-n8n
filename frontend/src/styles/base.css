@@ -1,0 +1,103 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 var(--text-md) / 1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  scrollbar-color: var(--green-700) transparent;
+  accent-color: var(--green-700);
+  caret-color: var(--green-700);
+}
+body {
+  margin: 0;
+  min-width: 320px;
+}
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ol,
+ul,
+figure,
+blockquote {
+  margin: 0;
+  padding: 0;
+}
+ol,
+ul {
+  list-style: none;
+}
+h1,
+h2,
+h3 {
+  font-stretch: 92%;
+  font-weight: 640;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+h1 {
+  font-size: var(--text-2xl);
+  letter-spacing: -0.012em;
+}
+h2 {
+  font-size: var(--text-xl);
+}
+h3 {
+  font-size: var(--text-lg);
+}
+p {
+  max-width: 70ch;
+  text-wrap: pretty;
+}
+a {
+  color: var(--green-700);
+  text-underline-offset: 0.2em;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+svg {
+  flex: none;
+}
+::selection {
+  background: var(--green-700);
+  color: #fff;
+}
+:focus-visible {
+  outline: 3px solid var(--green-700);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+.on-dark :focus-visible,
+.dialog :focus-visible {
+  outline-color: var(--yellow-deep);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

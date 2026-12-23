@@ -1,0 +1,29 @@
+/* Bottle green is the line. Yellow is a station board and appears only where a person must act. */
+:root {
+  --green-900: #073b32;
+  --green-800: #0a4a3f;
+  --green-700: #0b6150;
+  --green-600: #2c6a5c;
+  --mint: #9ddcc9;
+  --green-100: #dcece6;
+  --yellow: #ffc91f;
+  --yellow-deep: #f0b400;
+  --ink: #10231e;
+  --ink-soft: #465a53;
+  --ground: #e6edea;
+  --panel: #fcfefd;
+  --rule: #c2d0ca;
+  --red: #a9201a;
+  --red-tint: #fbe5e2;
+
+  --font: "Anek Latin Variable", "Anek Devanagari Variable", system-ui, sans-serif;
+  --text-sm: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.625rem;
+  --text-2xl: 2.25rem;
+
+  --radius: 4px;
+  --gutter: clamp(1rem, 3vw, 2.5rem);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}

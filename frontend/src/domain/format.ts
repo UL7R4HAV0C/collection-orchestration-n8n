@@ -1,8 +1,21 @@
 const TIME_ZONE = 'Asia/Kolkata'
 
-const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
-const dayFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: TIME_ZONE })
-const timeFormat = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: TIME_ZONE })
+const rupees = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+})
+const dayFormat = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: TIME_ZONE,
+})
+const timeFormat = new Intl.DateTimeFormat('en-IN', {
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: TIME_ZONE,
+})
 
 export function money(amount: number | null | undefined): string {
   return amount == null ? 'Not recorded' : rupees.format(Number(amount))
@@ -44,7 +57,10 @@ export function duration(ms: number | null): string {
 export function readable(code: string | null | undefined): string {
   if (!code) return 'Not recorded'
   if (!/^[A-Z0-9_]+$/.test(code)) return code
-  const words = code.toLowerCase().split('_').map((word) => (word === 'acct' ? 'account' : word))
+  const words = code
+    .toLowerCase()
+    .split('_')
+    .map((word) => (word === 'acct' ? 'account' : word))
   const text = words.join(' ').replace(/\bnach\b/g, 'NACH')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
@@ -58,4 +74,17 @@ export function confidence(value: string | number | null | undefined): string | 
   if (value == null || value === '') return null
   const number = Number(value)
   return Number.isNaN(number) ? readable(String(value)) : `${Math.round(number * 100)}%`
+}
+
+/** +919000000000 -> +91 90000 00000 */
+export function phone(value: string | null | undefined): string {
+  if (!value) return 'No number on record'
+  const match = /^(\+91)(\d{5})(\d{5})$/.exec(value)
+  return match ? `${match[1]} ${match[2]} ${match[3]}` : value
+}
+
+/** Why the payment failed: the customer's reason if known, otherwise the bank's code. */
+export function failure(c: { reason_code: string | null; nach_return_code: string | null }): string {
+  const code = c.reason_code ?? c.nach_return_code
+  return code ? readable(code) : 'Reason not known yet'
 }

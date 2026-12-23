@@ -4,7 +4,8 @@ import { ApiError, post, request } from './client'
 
 const POLL_MS = 5000
 
-const retry = (count: number, error: Error) => !(error instanceof ApiError && error.status === 404) && count < 1
+const retry = (count: number, error: Error) =>
+  !(error instanceof ApiError && error.status === 404) && count < 1
 
 export const casesQuery = queryOptions({
   queryKey: ['cases'],
@@ -21,12 +22,14 @@ export const caseQuery = (loanId: string) =>
     retry,
   })
 
-export const activityQuery = queryOptions({
-  queryKey: ['activity'],
-  queryFn: () => request<ActivityEvent[]>('/api/activity'),
-  refetchInterval: POLL_MS * 2,
-  retry,
-})
+export const activityQuery = (loanId?: string) =>
+  queryOptions({
+    queryKey: ['activity', loanId ?? 'all'],
+    queryFn: () =>
+      request<ActivityEvent[]>(`/api/activity${loanId ? `?loan_id=${encodeURIComponent(loanId)}` : ''}`),
+    refetchInterval: POLL_MS * 2,
+    retry,
+  })
 
 export const runsQuery = queryOptions({
   queryKey: ['runs'],
@@ -38,16 +41,10 @@ export const runsQuery = queryOptions({
 export const runQuery = (id: string) =>
   queryOptions({ queryKey: ['run', id], queryFn: () => request<Run>(`/api/executions/${id}`), retry })
 
-export const caseRunQuery = (loanId: string) =>
-  queryOptions({
-    queryKey: ['case-run', loanId],
-    queryFn: () => request<Run>(`/api/cases/${encodeURIComponent(loanId)}/execution`),
-    retry,
-  })
-
 export type CaseAction =
   | 'trigger-bounce'
   | 'approve-field'
+  | 'hold-field'
   | 'record-collection'
   | 'call-customer'
   | 'submit-emandate'
@@ -57,13 +54,14 @@ export type CaseAction =
 export function useCaseAction(loanId: string, action: CaseAction) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body?: Record<string, string>) =>
+    mutationFn: (body?: Record<string, string | boolean>) =>
       post<unknown>(`/api/cases/${encodeURIComponent(loanId)}/${action}`, body),
     // A failed workflow may still have changed the case, so refresh either way.
     onSettled: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['cases'] }),
         client.invalidateQueries({ queryKey: ['case', loanId] }),
+        client.invalidateQueries({ queryKey: ['activity'] }),
       ]),
   })
 }

@@ -28,6 +28,7 @@ export interface CaseSummary {
   reason_code: string | null
   ocr_classification: string | null
   field_agent_name: string | null
+  field_status: string | null
   created_at: string
   updated_at: string
 }
@@ -46,7 +47,6 @@ export interface CaseFull extends Omit<CaseSummary, 'days_since_bounce'> {
   ocr_confidence: number | null
   field_agent_distance_km: number | null
   field_slot_time: string | null
-  field_status: string | null
   field_collected_at: string | null
   field_receipt_number: string | null
   supervisor_approved_by: string | null
@@ -65,7 +65,10 @@ export interface CaseFull extends Omit<CaseSummary, 'days_since_bounce'> {
 
 export interface ActivityEvent {
   loan_id: string
+  customer_name: string | null
+  kind: string
   event: string
+  ok: boolean
   timestamp: string
 }
 
