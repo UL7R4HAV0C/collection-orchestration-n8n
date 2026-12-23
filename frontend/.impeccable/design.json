@@ -1,0 +1,424 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T00:00:00Z",
+  "title": "Design System: Collections Dashboard",
+  "extensions": {
+    "colorMeta": {
+      "green-900": {
+        "role": "primary",
+        "displayName": "Bottle Green",
+        "canonical": "#073b32",
+        "tonalRamp": [
+          "#073b32",
+          "#0a4a3f",
+          "#0b6150",
+          "#4a8f7e",
+          "#7bb8a6",
+          "#9ddcc9",
+          "#dcece6",
+          "#eff7f4"
+        ]
+      },
+      "green-800": {
+        "role": "primary",
+        "displayName": "Cutting Green",
+        "canonical": "#0a4a3f",
+        "tonalRamp": [
+          "#073b32",
+          "#0a4a3f",
+          "#0b6150",
+          "#4a8f7e",
+          "#7bb8a6",
+          "#9ddcc9",
+          "#dcece6",
+          "#eff7f4"
+        ]
+      },
+      "green-700": {
+        "role": "primary",
+        "displayName": "Signal Green",
+        "canonical": "#0b6150",
+        "tonalRamp": [
+          "#073b32",
+          "#0a4a3f",
+          "#0b6150",
+          "#4a8f7e",
+          "#7bb8a6",
+          "#9ddcc9",
+          "#dcece6",
+          "#eff7f4"
+        ]
+      },
+      "green-600": {
+        "role": "primary",
+        "displayName": "Ballast Green",
+        "canonical": "#4a8f7e",
+        "tonalRamp": [
+          "#073b32",
+          "#0a4a3f",
+          "#0b6150",
+          "#4a8f7e",
+          "#7bb8a6",
+          "#9ddcc9",
+          "#dcece6",
+          "#eff7f4"
+        ]
+      },
+      "mint": {
+        "role": "primary",
+        "displayName": "Mint Track",
+        "canonical": "#9ddcc9",
+        "tonalRamp": [
+          "#073b32",
+          "#0b6150",
+          "#4a8f7e",
+          "#7bb8a6",
+          "#9ddcc9",
+          "#bde8db",
+          "#dcece6",
+          "#eff7f4"
+        ]
+      },
+      "green-100": {
+        "role": "neutral",
+        "displayName": "Row Tint",
+        "canonical": "#dcece6",
+        "tonalRamp": [
+          "#073b32",
+          "#0b6150",
+          "#4a8f7e",
+          "#9ddcc9",
+          "#c5e0d6",
+          "#dcece6",
+          "#eaf3ef",
+          "#f4f9f7"
+        ]
+      },
+      "yellow": {
+        "role": "secondary",
+        "displayName": "Station Board Yellow",
+        "canonical": "#ffc91f",
+        "tonalRamp": [
+          "#5c4500",
+          "#8a6700",
+          "#b88a00",
+          "#f0b400",
+          "#ffc91f",
+          "#ffd75c",
+          "#ffe699",
+          "#fff4cc"
+        ]
+      },
+      "yellow-deep": {
+        "role": "secondary",
+        "displayName": "Board Amber",
+        "canonical": "#f0b400",
+        "tonalRamp": [
+          "#5c4500",
+          "#8a6700",
+          "#b88a00",
+          "#f0b400",
+          "#ffc91f",
+          "#ffd75c",
+          "#ffe699",
+          "#fff4cc"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Signal Ink",
+        "canonical": "#10231e",
+        "tonalRamp": [
+          "#10231e",
+          "#25382f",
+          "#465a53",
+          "#71857d",
+          "#9aaaa4",
+          "#c2d0ca",
+          "#e6edea",
+          "#fcfefd"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#465a53",
+        "tonalRamp": [
+          "#10231e",
+          "#25382f",
+          "#465a53",
+          "#71857d",
+          "#9aaaa4",
+          "#c2d0ca",
+          "#e6edea",
+          "#fcfefd"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Platform Ground",
+        "canonical": "#e6edea",
+        "tonalRamp": [
+          "#10231e",
+          "#465a53",
+          "#71857d",
+          "#9aaaa4",
+          "#c2d0ca",
+          "#d3dcd8",
+          "#e6edea",
+          "#fcfefd"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Enamel Panel",
+        "canonical": "#fcfefd",
+        "tonalRamp": [
+          "#10231e",
+          "#465a53",
+          "#71857d",
+          "#9aaaa4",
+          "#c2d0ca",
+          "#e6edea",
+          "#f4f8f6",
+          "#fcfefd"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Fine Rule",
+        "canonical": "#c2d0ca",
+        "tonalRamp": [
+          "#10231e",
+          "#465a53",
+          "#71857d",
+          "#9aaaa4",
+          "#c2d0ca",
+          "#d3dcd8",
+          "#e6edea",
+          "#fcfefd"
+        ]
+      },
+      "red": {
+        "role": "error",
+        "displayName": "Failure Red",
+        "canonical": "#a9201a",
+        "tonalRamp": [
+          "#4a0f0b",
+          "#7d1510",
+          "#a9201a",
+          "#cf4a40",
+          "#e58a80",
+          "#f2b5ad",
+          "#fbe5e2",
+          "#fef4f2"
+        ]
+      },
+      "red-tint": {
+        "role": "error",
+        "displayName": "Red Tint",
+        "canonical": "#fbe5e2",
+        "tonalRamp": [
+          "#4a0f0b",
+          "#7d1510",
+          "#a9201a",
+          "#cf4a40",
+          "#e58a80",
+          "#f2b5ad",
+          "#fbe5e2",
+          "#fef4f2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles and case amounts."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Panel section headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Stop names, brand, dialog subheads."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default reading text, tabular numerals."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table headers, field help, sub-lines."
+      }
+    },
+    "shadows": [
+      {
+        "name": "select-list",
+        "value": "0 10px 24px rgb(7 59 50 / 0.2)",
+        "purpose": "Open select menu."
+      },
+      {
+        "name": "dialog",
+        "value": "0 24px 60px rgb(7 38 32 / 0.35)",
+        "purpose": "Confirmation dialog over scrim."
+      },
+      {
+        "name": "selected-stop-ring",
+        "value": "0 0 0 4px #073b32, 0 0 0 8px #fff",
+        "purpose": "Selected stop on the line."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Button press, stop fill, dialog arrival (0.18 to 0.25s)."
+      },
+      {
+        "name": "quick",
+        "value": "0.12s to 0.15s linear",
+        "purpose": "Hover colour changes."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "All animation and transition collapse under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "board",
+        "value": "72rem"
+      },
+      {
+        "name": "two-column",
+        "value": "64rem"
+      },
+      {
+        "name": "line-vertical",
+        "value": "56rem"
+      },
+      {
+        "name": "phone",
+        "value": "40rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Heavy ink plaque for the one action of a region.",
+      "html": "<button class=\"ds-btn\">Open task</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;padding:.4rem 1.1rem;border:2px solid #10231e;border-radius:0;background:#10231e;color:#fff;font:600 1.0625rem/1.2 'Anek Latin Variable',system-ui,sans-serif;cursor:pointer;transition:background .15s}.ds-btn:hover{background:#0a4a3f;border-color:#0a4a3f}.ds-btn:focus-visible{outline:3px solid #0b6150;outline-offset:2px}.ds-btn:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Outlined secondary action.",
+      "html": "<button class=\"ds-quiet\">Cancel</button>",
+      "css": ".ds-quiet{min-height:2.75rem;padding:.4rem 1.1rem;border:2px solid #10231e;border-radius:0;background:transparent;color:#10231e;font:600 1.0625rem/1.2 system-ui,sans-serif;cursor:pointer;transition:background .15s,color .15s}.ds-quiet:hover{background:#10231e;color:#fff}.ds-quiet:focus-visible{outline:3px solid #0b6150;outline-offset:2px}.ds-quiet:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Station Board Row",
+      "kind": "custom",
+      "refersTo": "station-board",
+      "description": "Yellow board with a keyline; one black button per case needing a person.",
+      "html": "<div class=\"ds-board\"><div class=\"ds-row\"><b>Approve field visit</b><button class=\"ds-btn\">Open</button></div></div>",
+      "css": ".ds-board{background:#ffc91f;color:#10231e;padding:1.35rem 1.75rem;outline:2px solid #10231e;outline-offset:-8px;font-family:system-ui,sans-serif}.ds-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.7rem 0;border-top:1px solid rgb(16 35 30/.32)}.ds-btn{min-height:2.75rem;padding:.4rem 1.1rem;border:2px solid #10231e;background:#10231e;color:#fff;font-weight:600;cursor:pointer}.ds-btn:hover{background:#0a4a3f}.ds-btn:focus-visible{outline:3px solid #0b6150;outline-offset:2px}.ds-btn:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Line Stop",
+      "kind": "custom",
+      "refersTo": "masthead",
+      "description": "Round stop on the mint track, in passed, waiting and ahead states.",
+      "html": "<div class=\"ds-line\"><button class=\"ds-stop\"><span class=\"ds-dot\"></span><span class=\"ds-name\">Bounce response</span></button></div>",
+      "css": ".ds-line{background:#073b32;color:#fff;padding:1.5rem}.ds-stop{position:relative;display:block;border:0;background:none;color:inherit;text-align:left;cursor:pointer;font-family:system-ui,sans-serif}.ds-stop::before{content:'';position:absolute;top:12px;left:0;right:0;height:10px;background:#9ddcc9}.ds-dot{position:relative;display:block;width:34px;height:34px;border:6px solid #9ddcc9;border-radius:50%;background:#073b32}.ds-name{display:block;margin-top:.75rem;font-weight:640;font-size:1.25rem}.ds-stop:hover .ds-name{text-decoration:underline;text-decoration-thickness:2px}.ds-stop:focus-visible{outline:3px solid #f0b400;outline-offset:2px}.ds-stop:active .ds-dot{background:#9ddcc9}"
+    },
+    {
+      "name": "Masthead Nav",
+      "kind": "nav",
+      "refersTo": "masthead",
+      "description": "Green bar with count badge and white active underline.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\" class=\"on\">Cases <span class=\"ds-count\">3</span></a><a href=\"#\">Runs</a></nav>",
+      "css": ".ds-nav{display:flex;background:#073b32;font-family:system-ui,sans-serif}.ds-nav a{display:flex;gap:.5rem;padding:.95rem 1rem .8rem;color:#d5e6e0;text-decoration:none;border-bottom:5px solid transparent}.ds-nav a:hover{background:#0a4a3f;color:#fff}.ds-nav a:focus-visible{outline:3px solid #f0b400;outline-offset:-4px}.ds-nav a:active{background:#0b6150}.ds-nav a.on{color:#fff;border-bottom-color:#fff}.ds-count{background:#ffc91f;color:#10231e;padding:.05rem .4rem;font-weight:640;font-size:.875rem}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Square white field with a 2.75rem target.",
+      "html": "<input class=\"ds-input\" placeholder=\"Search cases\">",
+      "css": ".ds-input{width:100%;min-height:2.75rem;padding:.4rem .8rem;border:1.5px solid #71857d;border-radius:0;background:#fff;color:#10231e;font:inherit}.ds-input:hover{border-color:#10231e}.ds-input:focus-visible{outline:3px solid #0b6150;outline-offset:2px}.ds-input:active{border-color:#0b6150}"
+    },
+    {
+      "name": "Tag",
+      "kind": "chip",
+      "refersTo": "panel",
+      "description": "Status text with a round marker; yellow when it calls a person.",
+      "html": "<span class=\"ds-tag\">Waiting</span>",
+      "css": ".ds-tag{display:inline-flex;align-items:center;gap:.4rem;font:500 1.0625rem system-ui,sans-serif;color:#10231e}.ds-tag::before{content:'';width:.7rem;height:.7rem;border:2px solid #10231e;border-radius:50%;background:#ffc91f}.ds-tag:hover{text-decoration:underline}.ds-tag:focus-visible{outline:3px solid #0b6150}.ds-tag:active{opacity:.8}"
+    },
+    {
+      "name": "Note",
+      "kind": "card",
+      "refersTo": "note",
+      "description": "Informational green-100 block; red tint when bad.",
+      "html": "<div class=\"ds-note\">Messages reach real phones.</div>",
+      "css": ".ds-note{padding:.75rem 1rem;background:#dcece6;color:#10231e;font-family:system-ui,sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Station Board",
+    "overview": "Every case travels one railway line, and the screen shouts only where a person must act. The world is an Indian railway: a bottle-green band carries the line, round stops sit on a mint track, cases appear as coach marks, and square-cornered enamel panels hold the detail. Where a human decision is owed, a station-board yellow field with black lettering and a black keyline takes over. Yellow means \"a person is needed\" and nothing else.",
+    "keyCharacteristics": [
+      "Bottle green is the structure; yellow is reserved for attention.",
+      "Square corners, flat surfaces, black keylines, almost no shadow.",
+      "Round dots and 3px rings as the only curved forms.",
+      "One variable family, weight 640 for every heading and signal.",
+      "Tabular numerals throughout; amounts and counts align."
+    ],
+    "rules": [
+      {
+        "name": "The Yellow Means A Person Rule",
+        "body": "Yellow appears only where a human must act or is waiting. Never use it for decoration, success or branding.",
+        "section": "colors"
+      },
+      {
+        "name": "The Green Carries Structure Rule",
+        "body": "Green defines chrome, links and progress; it never signals urgency.",
+        "section": "colors"
+      },
+      {
+        "name": "The Flat Until Floating Rule",
+        "body": "Static surfaces carry no shadow; only menus and dialogs may.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use yellow (#ffc91f) only where a person must act or a case waits for one.",
+      "Do keep every radius at 0 except stops and tag dots at 50%.",
+      "Do use weight 640 for headings and signals and tabular numerals for all figures.",
+      "Do keep tap targets at least 2.75rem tall.",
+      "Do show Hindi text in Anek Devanagari with line-height 1.6.",
+      "Do keep a 3px green-700 focus outline, switching to #f0b400 on green surfaces.",
+      "Do keep reduced-motion support: animations collapse to 0.01ms.",
+      "Do name who an action will contact inside its dialog."
+    ],
+    "donts": [
+      "Don't add a grey sidebar or metric-card grid.",
+      "Don't put shadows on static panels or the board.",
+      "Don't convey state by colour alone; pair it with the ring, icon or label.",
+      "Don't use yellow for success, decoration or branding.",
+      "Don't claim a message was delivered when the data does not prove it."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "0b7654d21131a412bf078cfbc254445a9aff74b81331cbb2520e2ce4f2f89d77"
+  }
+}
