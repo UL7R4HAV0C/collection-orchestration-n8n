@@ -1,6 +1,8 @@
 import os
+from typing import Annotated, Literal
+
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, Field
 from n8n_client import WorkflowError, call_n8n_webhook, post_n8n_webhook
 from db import get_pool
@@ -9,6 +11,11 @@ router = APIRouter()
 
 # The workflows paste these values into SQL text, so quotes and other syntax must not reach them.
 SAFE_TEXT = r"^[\w .\-]{1,60}$"
+SAFE_CODE = r"^[A-Za-z0-9_\-]{1,60}$"
+LoanId = Annotated[str, Path(pattern=SAFE_CODE)]
+MandateType = Literal[
+    "E-mandate (net banking)", "E-mandate (debit card)", "Physical NACH", "UPI Autopay"
+]
 
 
 async def _require_status(loan_id: str, allowed: tuple[str, ...], action: str):
@@ -33,16 +40,16 @@ class ApproveFieldBody(BaseModel):
 class SubmitEmandateBody(BaseModel):
     new_bank: str = Field(pattern=SAFE_TEXT)
     account_last4: str = Field(pattern=r"^[0-9]{4}$")
-    mandate_type: str
+    mandate_type: MandateType
     tele_caller_name: str = Field(pattern=SAFE_TEXT)
 
 
 class TriggerBounceBody(BaseModel):
-    return_code: str = "INSUFFICIENT_FUNDS"
+    return_code: str = Field("INSUFFICIENT_FUNDS", pattern=SAFE_CODE)
 
 
 @router.post("/cases/{loan_id}/trigger-bounce")
-async def trigger_bounce(loan_id: str, body: TriggerBounceBody):
+async def trigger_bounce(loan_id: LoanId, body: TriggerBounceBody):
     pool = await get_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -82,7 +89,7 @@ async def trigger_bounce(loan_id: str, body: TriggerBounceBody):
 
 
 @router.post("/cases/{loan_id}/approve-field")
-async def approve_field(loan_id: str, body: ApproveFieldBody):
+async def approve_field(loan_id: LoanId, body: ApproveFieldBody):
     try:
         result = await call_n8n_webhook(
             "supervisor-approve",
@@ -94,7 +101,7 @@ async def approve_field(loan_id: str, body: ApproveFieldBody):
 
 
 @router.post("/cases/{loan_id}/submit-emandate")
-async def submit_emandate(loan_id: str, body: SubmitEmandateBody):
+async def submit_emandate(loan_id: LoanId, body: SubmitEmandateBody):
     try:
         result = await call_n8n_webhook(
             "emandate-submitted",
@@ -112,7 +119,7 @@ async def submit_emandate(loan_id: str, body: SubmitEmandateBody):
 
 
 @router.post("/cases/{loan_id}/record-collection")
-async def record_collection(loan_id: str):
+async def record_collection(loan_id: LoanId):
     """Field agent has the cash: issues the receipt, messages the customer, starts case analysis."""
     await _require_status(loan_id, ("FIELD_DISPATCHED",), "record a collection")
     try:
@@ -123,7 +130,7 @@ async def record_collection(loan_id: str):
 
 
 @router.post("/cases/{loan_id}/record-debit")
-async def record_debit(loan_id: str):
+async def record_debit(loan_id: LoanId):
     """The next instalment cleared on the new mandate: closes the case."""
     row = await _require_status(loan_id, ("NEXT_CYCLE", "NACH_REREGISTERED"), "record a cleared debit")
     try:
@@ -137,7 +144,7 @@ async def record_debit(loan_id: str):
 
 
 @router.post("/cases/{loan_id}/trigger-next-cycle")
-async def trigger_next_cycle(loan_id: str):
+async def trigger_next_cycle(loan_id: LoanId):
     pool = await get_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -158,7 +165,7 @@ async def trigger_next_cycle(loan_id: str):
 
 
 @router.post("/cases/{loan_id}/call-customer")
-async def call_customer(loan_id: str):
+async def call_customer(loan_id: LoanId):
     pool = await get_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(

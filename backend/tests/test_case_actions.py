@@ -54,16 +54,39 @@ def test_wrong_status_never_reaches_workflow(path, status, code):
 
 
 def test_emandate_uses_the_names_the_workflow_reads():
-    body = {"new_bank": "Kotak", "account_last4": "9911", "mandate_type": "x", "tele_caller_name": "Priya"}
+    body = {"new_bank": "Kotak", "account_last4": "9911", "mandate_type": "UPI Autopay", "tele_caller_name": "Priya"}
     resp, get, _ = _post("submit-emandate", "REHAB_ALLOCATED", body=body)
     assert resp.status_code == 200
     sent = get.await_args.args[1]
     assert (sent["bank"], sent["tele_caller"], sent["account_last4"]) == ("Kotak", "Priya", "9911")
 
 
-def test_names_that_could_break_sql_are_refused():
-    resp, get, _ = _post("approve-field", "FIELD_PENDING", body={"supervisor": "x'; DROP TABLE a; --"})
+MANDATE = {"new_bank": "Kotak", "account_last4": "9911", "mandate_type": "UPI Autopay", "tele_caller_name": "Priya"}
+BAD = "x'; DROP TABLE a; --"
+
+
+@pytest.mark.parametrize("path,status,body", [
+    ("approve-field", "FIELD_PENDING", {"supervisor": BAD}),
+    ("trigger-bounce", "PRE_DUE", {"return_code": BAD}),
+    *[("submit-emandate", "REHAB_ALLOCATED", {**MANDATE, field: BAD}) for field in MANDATE],
+])
+def test_text_that_could_break_sql_never_reaches_a_workflow(path, status, body):
+    resp, get, post = _post(path, status, body=body)
     assert resp.status_code == 422
+    get.assert_not_awaited()
+    post.assert_not_awaited()
+
+
+@pytest.mark.parametrize("path,body", [
+    ("approve-field", {}), ("submit-emandate", MANDATE), ("trigger-bounce", {}), ("record-collection", {}),
+    ("record-debit", {}), ("trigger-next-cycle", {}), ("call-customer", {}),
+])
+def test_unsafe_loan_id_is_refused(path, body):
+    get = AsyncMock()
+    with patch("main.get_pool", AsyncMock()), patch("routers.actions.call_n8n_webhook", get):
+        from main import app
+        with TestClient(app) as client:
+            assert client.post(f"/api/cases/L1' OR '1'='1/{path}", json=body).status_code == 422
     get.assert_not_awaited()
 
 
