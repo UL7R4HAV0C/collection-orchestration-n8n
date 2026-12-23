@@ -1,39 +1,9 @@
-import httpx
-import json
 import os
-from pathlib import Path
+
+import httpx
 
 N8N_BASE_URL = os.environ.get("N8N_BASE_URL", "http://n8n:5678")
 N8N_API_KEY = os.environ.get("N8N_API_KEY", "")
-WORKFLOWS_DIR = Path(os.environ.get("WORKFLOWS_DIR", "/workflows"))
-
-# workflow_name -> node names sorted by x-position (left-to-right display order)
-_node_orders: dict[str, list[str]] = {}
-
-
-def _load_node_orders() -> None:
-    if not WORKFLOWS_DIR.exists():
-        return
-    for f in WORKFLOWS_DIR.glob("*.json"):
-        try:
-            wf = json.loads(f.read_text())
-            name = wf.get("name", "")
-            if not name:
-                continue
-            nodes = wf.get("nodes", [])
-            nodes_sorted = sorted(
-                nodes, key=lambda n: n.get("position", [0, 0])[0]
-            )
-            _node_orders[name] = [n["name"] for n in nodes_sorted]
-        except Exception:
-            pass
-
-
-_load_node_orders()
-
-
-def get_node_order(workflow_name: str) -> list[str]:
-    return _node_orders.get(workflow_name, [])
 
 
 async def get_executions(limit: int = 50) -> dict:
@@ -76,7 +46,13 @@ class WorkflowError(Exception):
 
 
 def _webhook_result(r: httpx.Response) -> dict:
-    # n8n runs side effects before it answers, so an error here can mean "partly done".
+    # n8n runs side effects before it answers, so a 5xx here can mean "partly done".
+    if r.is_client_error:
+        print(f"[n8n] webhook {r.request.url.path} refused with {r.status_code}: {r.text[:500]}")
+        raise WorkflowError(
+            f"The workflow refused this request ({r.status_code}), so nothing was changed. "
+            "Refresh the case, because it may have moved on."
+        )
     if r.is_error:
         print(f"[n8n] webhook {r.request.url.path} answered {r.status_code}: {r.text[:500]}")
         raise WorkflowError(

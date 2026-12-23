@@ -2,16 +2,23 @@ import os
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter, HTTPException, Path
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Header, HTTPException, Path
+from pydantic import BaseModel, Field, StringConstraints
 
 from db import LATEST_CASE, get_pool
-from n8n_client import call_workflow
+from n8n_client import WorkflowError, call_workflow
 
-router = APIRouter()
 
-# Workflows receive these values too, so quotes and other SQL syntax are refused here as well.
-SAFE_TEXT = r"^[\w .\-]{1,60}$"
+def from_dashboard(x_dashboard: Annotated[str | None, Header()] = None) -> None:
+    """Browsers do not let other websites send this header, so a hostile page cannot start calls."""
+    if not x_dashboard:
+        raise HTTPException(403, "Actions can only be started from the dashboard.")
+
+
+router = APIRouter(dependencies=[Depends(from_dashboard)])
+
+# Workflows receive these values too, so SQL syntax is refused here as well. Names may hold an apostrophe.
+SafeText = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^\w[\w .'’\-]{0,59}$")]
 SAFE_CODE = r"^[A-Za-z0-9_\-]{1,60}$"
 LoanId = Annotated[str, Path(pattern=SAFE_CODE)]
 MandateType = Literal[
@@ -20,23 +27,26 @@ MandateType = Literal[
 
 
 class ApproveFieldBody(BaseModel):
-    supervisor: str = Field(pattern=SAFE_TEXT)
+    supervisor: SafeText
 
 
 class HoldFieldBody(BaseModel):
-    supervisor: str = Field(pattern=SAFE_TEXT)
-    reason: str = Field(min_length=3, max_length=300)
+    supervisor: SafeText
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
 
 
 class SubmitEmandateBody(BaseModel):
-    new_bank: str = Field(pattern=SAFE_TEXT)
+    new_bank: SafeText
     account_last4: str = Field(pattern=r"^[0-9]{4}$")
     mandate_type: MandateType
-    tele_caller_name: str = Field(pattern=SAFE_TEXT)
+    tele_caller_name: SafeText
 
 
 class TriggerBounceBody(BaseModel):
     return_code: str = Field("INSUFFICIENT_FUNDS", pattern=SAFE_CODE)
+
+
+MOVED_ON = "This case has already moved on. Refresh to see where it is now."
 
 
 async def _case_in(loan_id: str, *allowed: str) -> dict:
@@ -49,7 +59,7 @@ async def _case_in(loan_id: str, *allowed: str) -> dict:
     if not row:
         raise HTTPException(404, "Case not found")
     if row["case_status"] not in allowed:
-        raise HTTPException(409, "This case has already moved on. Refresh to see where it is now.")
+        raise HTTPException(409, MOVED_ON)
     return dict(row)
 
 
@@ -60,8 +70,12 @@ async def _run(path: str, body: dict) -> dict:
         raise HTTPException(
             504, "The workflow is taking longer than usual. Check the case before trying again."
         )
-    except Exception as e:
-        raise HTTPException(502, str(e) or "The workflow server could not be reached.")
+    except WorkflowError as e:
+        raise HTTPException(502, str(e))
+    except httpx.ConnectError:
+        raise HTTPException(502, "The workflow server could not be reached, so nothing was changed.")
+    except httpx.HTTPError:
+        raise HTTPException(502, "The connection to the workflow server broke. Check the case before trying again.")
 
 
 @router.post("/cases/{loan_id}/trigger-bounce")
@@ -86,7 +100,14 @@ async def hold_field(loan_id: LoanId, body: HoldFieldBody):
     case = await _case_in(loan_id, "FIELD_PENDING")
     pool = await get_pool()
     async with pool.acquire() as conn, conn.transaction():
-        await conn.execute("UPDATE case_state SET field_status = 'ON_HOLD' WHERE id = $1", case["id"])
+        # An approval can land after the check above, and then the agent is already on the way.
+        held = await conn.fetchval(
+            "UPDATE case_state SET field_status = 'ON_HOLD' "
+            "WHERE id = $1 AND case_status = 'FIELD_PENDING' RETURNING id",
+            case["id"],
+        )
+        if not held:
+            raise HTTPException(409, MOVED_ON)
         await conn.execute(
             "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, 'field', $2, true)",
             loan_id, f"Visit put on hold by {body.supervisor}: {body.reason}",
@@ -155,8 +176,10 @@ async def call_customer(loan_id: LoanId):
                     "Url": f"{public_url.rstrip('/')}/webhook/twiml/mandate-help",
                 },
             )
+    except (httpx.ConnectError, httpx.ConnectTimeout):
+        raise HTTPException(502, "The phone service could not be reached, so no call was made.")
     except httpx.HTTPError:
-        raise HTTPException(502, "The phone service did not answer. Try again in a minute.")
+        raise HTTPException(504, "The phone service did not confirm the call. It may still ring, so wait before trying again.")
     if r.is_error:
         # Twilio's reply can hold account details, so it stays in the server log.
         print(f"[call-customer] Twilio error {r.status_code} for {loan_id}: {r.text}")
