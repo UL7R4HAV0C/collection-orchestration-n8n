@@ -81,8 +81,7 @@ svg {
   outline-offset: 2px;
   border-radius: var(--radius);
 }
-.on-dark :focus-visible,
-.dialog :focus-visible {
+.on-dark :focus-visible {
   outline-color: var(--yellow-deep);
 }
 .sr-only {

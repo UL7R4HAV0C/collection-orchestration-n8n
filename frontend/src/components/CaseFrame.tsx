@@ -1,7 +1,7 @@
 import { ArrowLeft } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { ApiError } from '../api/client'
 import { caseQuery } from '../api/queries'
 import type { CaseFull } from '../domain/case'
@@ -9,17 +9,21 @@ import { money, phone } from '../domain/format'
 import { CaseLine } from './Line'
 import { LoadError, Loading } from './States'
 import { HighPriority, StatusTag } from './Tags'
+import { usePageTitle } from './usePageTitle'
 
 /** Loads one case and handles loading, missing and failed states for every case page. */
 export function CaseFrame({
   loanId,
   backToCase = false,
   showLine = false,
+  heading,
   children,
 }: {
   loanId: string
   backToCase?: boolean
   showLine?: boolean
+  /** Names the page in the browser tab. */
+  heading?: string
   children: (c: CaseFull) => ReactNode
 }) {
   const { data: c, error, refetch } = useQuery(caseQuery(loanId))
@@ -34,20 +38,43 @@ export function CaseFrame({
     </Link>
   )
 
+  usePageTitle(c ? `${heading ?? 'Case'}, ${c.customer_name ?? loanId}` : loanId)
+
+  // Confirming an action replaces the button that had focus, so move on to the new next step.
+  const status = c?.case_status
+  const shown = useRef(status)
+  useEffect(() => {
+    const changed = shown.current && status !== shown.current
+    shown.current = status
+    if (!changed) return
+    const timer = setTimeout(() => {
+      if (document.activeElement === document.body) document.getElementById('next-step')?.focus()
+    }, 50)
+    return () => clearTimeout(timer)
+  }, [status])
+
   if (!c) {
-    if (error instanceof ApiError && error.status === 404) {
-      return (
-        <div className="panel empty">
-          <h1>No case with this loan ID</h1>
-          <p>{loanId} is not in the system. Check the link, or find the case by name.</p>
-          <Link to="/" className="button">
-            See all cases
-          </Link>
+    const missing = error instanceof ApiError && error.status === 404
+    return (
+      <>
+        <div className="band on-dark">
+          {back}
+          <h1>{missing ? 'No case with this loan ID' : loanId}</h1>
         </div>
-      )
-    }
-    if (error) return <LoadError error={error} retry={refetch} />
-    return <Loading label="Loading the case" heights={[72, 170, 420]} />
+        {missing ? (
+          <div className="panel empty">
+            <p>{loanId} is not in the system. Check the link, or find the case by name.</p>
+            <Link to="/" className="button">
+              See all cases
+            </Link>
+          </div>
+        ) : error ? (
+          <LoadError error={error} retry={refetch} />
+        ) : (
+          <Loading label="Loading the case" heights={[420]} />
+        )}
+      </>
+    )
   }
 
   return (
@@ -56,7 +83,9 @@ export function CaseFrame({
         {back}
         <header className="case-title">
           <h1>{c.customer_name ?? 'Name not recorded'}</h1>
-          <span className="amount">{money(c.emi_amount)}</span>
+          <span className="amount">
+            <small>EMI</small> {money(c.emi_amount)}
+          </span>
           <div className="meta">
             <StatusTag
               status={c.case_status}

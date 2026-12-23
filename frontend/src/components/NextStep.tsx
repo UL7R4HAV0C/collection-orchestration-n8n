@@ -35,7 +35,9 @@ export function NextStep({ c }: { c: CaseFull }) {
   if (status === 'CLOSED') {
     return (
       <section className="panel next">
-        <h2>Closed</h2>
+        <h2 id="next-step" tabIndex={-1}>
+          Closed
+        </h2>
         <p>The next debit cleared, and the case was closed on {day(c.case_closed_at)}.</p>
       </section>
     )
@@ -44,7 +46,9 @@ export function NextStep({ c }: { c: CaseFull }) {
   if (status === 'PRE_DUE') {
     return (
       <section className="panel next">
-        <h2>Nothing to do yet</h2>
+        <h2 id="next-step" tabIndex={-1}>
+          Nothing to do yet
+        </h2>
         <p>
           {money(c.emi_amount)} is due on {day(c.emi_due_date)}. To see what happens when a payment fails,
           simulate a bounce.
@@ -76,11 +80,13 @@ export function NextStep({ c }: { c: CaseFull }) {
   if (!needsPerson(status)) {
     const [title, text] = AUTOMATIC[status] ?? [
       'Mandate submitted',
-      'The bank has the new mandate. The case moves to its next debit automatically.',
+      'The new account is recorded. The next debit will show whether it works.',
     ]
     return (
       <section className="panel next">
-        <h2>{title}</h2>
+        <h2 id="next-step" tabIndex={-1}>
+          {title}
+        </h2>
         <p>{text}</p>
       </section>
     )
@@ -89,7 +95,9 @@ export function NextStep({ c }: { c: CaseFull }) {
   const held = status === 'FIELD_PENDING' && c.field_status === 'ON_HOLD'
   return (
     <section className="board next">
-      <h2>{held ? 'Visit on hold' : TASKS[status]?.title}</h2>
+      <h2 id="next-step" tabIndex={-1}>
+        {held ? 'Visit on hold' : TASKS[status]?.title}
+      </h2>
       {status === 'FIELD_PENDING' && (
         <>
           <p>

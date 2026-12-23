@@ -1,9 +1,10 @@
-import { ArrowDown, ArrowUp, MagnifyingGlass } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, CaretUpDown, MagnifyingGlass } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { casesQuery } from '../api/queries'
 import { NetworkLine } from '../components/Line'
+import { PageHead } from '../components/PageHead'
 import { Select } from '../components/Select'
 import { Empty, LoadError, Loading } from '../components/States'
 import { HighPriority, StatusTag } from '../components/Tags'
@@ -13,6 +14,7 @@ import { day, days, failure, money } from '../domain/format'
 import {
   byUrgency,
   type CaseFilter,
+  isCollected,
   needsPerson,
   type SortKey,
   STATUS_LABEL,
@@ -37,8 +39,16 @@ export function CasesPage() {
   const stops = useMemo(() => summariseStops(data ?? []), [data])
 
   if (!data) {
-    if (error) return <LoadError error={error} retry={refetch} />
-    return <Loading label="Loading cases" heights={[48, 190, 320, 400]} />
+    return (
+      <>
+        <PageHead title="Cases" />
+        {error ? (
+          <LoadError error={error} retry={refetch} />
+        ) : (
+          <Loading label="Loading cases" heights={[320, 400]} />
+        )}
+      </>
+    )
   }
 
   const set = (change: Partial<CaseFilter>) =>
@@ -50,8 +60,8 @@ export function CasesPage() {
     .sort(byUrgency)
   const place = stop ? ` at ${stop.name.toLowerCase()}` : ''
   const open = data.filter((item) => item.case_status !== 'CLOSED')
-  const overdue = open
-    .filter((item) => item.bounce_date)
+  const uncollected = open
+    .filter((item) => item.bounce_date && !isCollected(item.case_status))
     .reduce((sum, item) => sum + Number(item.emi_amount ?? 0), 0)
   const rows = selectCases(data, filter)
   const filtered = !!(filter.text || filter.stop || filter.status || filter.high)
@@ -70,21 +80,16 @@ export function CasesPage() {
 
   return (
     <div className="home">
-      <section className="band on-dark" aria-label="Cases by stage">
-        <header className="page-head">
-          <div>
-            <h1>
-              {open.length} open {open.length === 1 ? 'case' : 'cases'}
-            </h1>
-            <p>{money(overdue)} bounced and still being worked on</p>
-          </div>
-        </header>
+      <PageHead
+        title={`${open.length} open ${open.length === 1 ? 'case' : 'cases'}`}
+        text={`${money(uncollected)} bounced and not yet collected`}
+      >
         <NetworkLine
           stops={stops}
           selected={filter.stop}
           onSelect={(next) => set({ stop: next, status: undefined })}
         />
-      </section>
+      </PageHead>
 
       {waiting.length > 0 ? (
         <WaitingBoard
@@ -96,7 +101,9 @@ export function CasesPage() {
       )}
 
       <section className="panel" aria-labelledby="all-cases">
-        <h2 id="all-cases">All cases</h2>
+        <h2 id="all-cases">
+          {stop ? `${stop.name}, ${rows.length} ${rows.length === 1 ? 'case' : 'cases'}` : 'All cases'}
+        </h2>
         <div className="table-tools">
           <div className="input-icon search">
             <MagnifyingGlass size={18} weight="bold" aria-hidden />
@@ -219,6 +226,7 @@ function SortHeader({
 }) {
   const active = filter.sort === id
   const descending = active && filter.dir === 'desc'
+  const Mark = !active ? CaretUpDown : descending ? ArrowDown : ArrowUp
   const first = numeric ? 'desc' : 'asc'
   return (
     <th
@@ -230,12 +238,7 @@ function SortHeader({
         onClick={() => set({ sort: id, dir: active ? (descending ? 'asc' : 'desc') : first })}
       >
         {children}
-        {active &&
-          (descending ? (
-            <ArrowDown size={14} weight="bold" aria-hidden />
-          ) : (
-            <ArrowUp size={14} weight="bold" aria-hidden />
-          ))}
+        <Mark size={14} weight="bold" aria-hidden />
       </button>
     </th>
   )

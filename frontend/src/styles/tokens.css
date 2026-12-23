@@ -3,7 +3,7 @@
   --green-900: #073b32;
   --green-800: #0a4a3f;
   --green-700: #0b6150;
-  --green-600: #2c6a5c;
+  --green-600: #4a8f7e;
   --mint: #9ddcc9;
   --green-100: #dcece6;
   --yellow: #ffc91f;
@@ -23,7 +23,7 @@
   --text-xl: 1.625rem;
   --text-2xl: 2.25rem;
 
-  --radius: 4px;
+  --radius: 0;
   --gutter: clamp(1rem, 3vw, 2.5rem);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }

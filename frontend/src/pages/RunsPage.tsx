@@ -1,7 +1,9 @@
 import { CheckCircle, CircleDashed, Clock, XCircle } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
+import { useEffect, useRef } from 'react'
 import { runQuery, runsQuery } from '../api/queries'
+import { PageHead } from '../components/PageHead'
 import { Empty, ErrorNote, LoadError, Loading } from '../components/States'
 import { dayTime, duration } from '../domain/format'
 
@@ -32,14 +34,10 @@ export function RunsPage() {
   const { data, error, refetch } = useQuery(runsQuery)
   return (
     <>
-      <div className="band on-dark">
-        <header className="page-head">
-          <div>
-            <h1>Automation runs</h1>
-            <p>The last 50 workflow runs in n8n. Open one to see which steps ran.</p>
-          </div>
-        </header>
-      </div>
+      <PageHead
+        title="Automation runs"
+        text="The last 50 workflow runs in n8n. Open one to see which steps ran."
+      />
       {!data ? (
         error ? (
           <LoadError error={error} retry={refetch} />
@@ -71,7 +69,7 @@ export function RunsPage() {
               </li>
             ))}
           </ul>
-          <div className="panel">
+          <div className={`panel run-detail ${run ? 'open' : ''}`}>
             {run ? (
               <RunDetail id={run} key={run} />
             ) : (
@@ -88,13 +86,23 @@ export function RunsPage() {
 
 function RunDetail({ id }: { id: string }) {
   const { data, error } = useQuery(runQuery(id))
+  const heading = useRef<HTMLHeadingElement>(null)
+  const loaded = !!data
+  useEffect(() => {
+    if (loaded) heading.current?.focus()
+  }, [loaded])
   if (error) return <ErrorNote error={error} />
   if (!data) return <Loading label="Loading the run" heights={[40, 300]} />
   return (
     <>
-      <h2>{data.workflow_name}</h2>
-      <p>
-        <State status={data.status} /> {dayTime(data.started_at)}, {duration(data.duration_ms)}
+      <h2 ref={heading} tabIndex={-1}>
+        {data.workflow_name}
+      </h2>
+      <p className="run-meta">
+        <State status={data.status} />{' '}
+        <span>
+          {dayTime(data.started_at)}, {duration(data.duration_ms, data.status)}
+        </span>
       </p>
       <ol className="run-steps">
         {data.nodes.map((node) => {

@@ -12,6 +12,7 @@ export function Select({
   value,
   placeholder,
   invalid,
+  describedBy,
   options,
   onChange,
 }: {
@@ -20,12 +21,19 @@ export function Select({
   value: string
   placeholder?: string
   invalid?: boolean
+  describedBy?: string
   options: Option[]
   onChange: (value: string) => void
 }) {
   return (
     <Radix.Root value={value} onValueChange={onChange}>
-      <Radix.Trigger id={id} aria-label={label} aria-invalid={invalid} className="input select">
+      <Radix.Trigger
+        id={id}
+        aria-label={label}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
+        className="input select"
+      >
         <Radix.Value placeholder={placeholder} />
         <Radix.Icon>
           <CaretDown size={16} weight="bold" />

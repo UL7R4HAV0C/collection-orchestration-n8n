@@ -98,6 +98,35 @@ it('asks for a name, says who is contacted, then approves', async () => {
   )
 })
 
+it('needs a reason before it holds a visit', async () => {
+  replies['/api/cases/LOAN-1/hold-field'] = [200, { success: true }]
+  const user = open('/cases/LOAN-1/approve')
+  await user.type(await screen.findByLabelText('Your name'), 'Vikram')
+  await user.click(screen.getByRole('button', { name: 'Hold visit' }))
+  const dialog = await screen.findByRole('alertdialog')
+  await user.click(within(dialog).getByRole('button', { name: 'Hold visit' }))
+  expect(await within(dialog).findByText('Write a short reason.')).toBeVisible()
+  expect(sent).toEqual([])
+  await user.type(within(dialog).getByRole('textbox'), 'Customer travelling')
+  await user.click(within(dialog).getByRole('button', { name: 'Hold visit' }))
+  await waitFor(() => expect(sent[0]?.body).toEqual({ supervisor: 'Vikram', reason: 'Customer travelling' }))
+})
+
+it('only quotes the customer when the text is a transcript', async () => {
+  open('/cases/LOAN-1', 'FIELD_PENDING', { voice_call_summary: 'Lost job, will pay cash' })
+  expect(await screen.findByText('Call summary:')).toBeVisible()
+  expect(screen.queryByText('Customer, on the call')).toBeNull()
+})
+
+it('moves focus to the new step after an action', async () => {
+  const user = open('/cases/LOAN-1', 'FIELD_DISPATCHED')
+  await user.click(await screen.findByRole('button', { name: 'Confirm cash collected' }))
+  replies['/api/cases/LOAN-1/record-collection'] = [200, { success: true }]
+  replies['/api/cases/LOAN-1'] = [200, { ...base, case_status: 'COLLECTED' }]
+  await user.click(await screen.findByRole('button', { name: 'Yes, cash collected' }))
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Reviewing the case' })).toHaveFocus())
+})
+
 it('keeps the dialog open with the reason when a workflow fails', async () => {
   replies['/api/cases/LOAN-1/record-collection'] = [
     502,

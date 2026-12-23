@@ -5,6 +5,7 @@ import { CaseFrame } from '../components/CaseFrame'
 import { ConfirmAction } from '../components/ConfirmAction'
 import { MandateRepair, WhyItFailed } from '../components/Evidence'
 import { Select } from '../components/Select'
+import { Problem } from '../components/States'
 import { nameProblem, useStaffName } from '../components/useStaffName'
 import type { CaseFull } from '../domain/case'
 import { phone } from '../domain/format'
@@ -18,7 +19,7 @@ const TYPES = options(['E-mandate (net banking)', 'E-mandate (debit card)', 'Phy
 export function MandatePage() {
   const { loanId } = route.useParams()
   return (
-    <CaseFrame loanId={loanId} backToCase>
+    <CaseFrame loanId={loanId} backToCase heading="Set up mandate">
       {(c) => (
         <div className="focus-page">
           <div className="panel evidence">
@@ -37,7 +38,9 @@ export function MandatePage() {
 function Settled({ c }: { c: CaseFull }) {
   return (
     <section className="panel stack">
-      <h2>{c.new_nach_bank ? 'Mandate submitted' : 'No mandate needed yet'}</h2>
+      <h2 id="next-step" tabIndex={-1}>
+        {c.new_nach_bank ? 'Mandate submitted' : 'No mandate needed yet'}
+      </h2>
       {c.new_nach_bank ? (
         <p className="note" role="status">
           <CheckCircle size={22} weight="fill" aria-hidden />
@@ -70,7 +73,9 @@ function MandateForm({ c }: { c: CaseFull }) {
   }
   const ready = () => {
     setChecked(true)
-    return !Object.values(problems).some(Boolean)
+    const first = problems.bank ? 'bank' : problems.digits ? 'digits' : problems.name ? 'caller' : null
+    if (first) document.getElementById(first)?.focus()
+    return !first
   }
 
   return (
@@ -102,10 +107,11 @@ function MandateForm({ c }: { c: CaseFull }) {
           value={bank}
           placeholder="Choose a bank"
           invalid={checked && !!problems.bank}
+          describedBy="bank-problem"
           options={BANKS}
           onChange={setBank}
         />
-        <Problem show={checked}>{problems.bank}</Problem>
+        <Problem id="bank-problem">{checked && problems.bank}</Problem>
       </div>
       <div className="field">
         <label htmlFor="digits">Last 4 digits of the account</label>
@@ -116,9 +122,10 @@ function MandateForm({ c }: { c: CaseFull }) {
           autoComplete="off"
           value={digits}
           aria-invalid={checked && !!problems.digits}
+          aria-describedby="digits-problem"
           onChange={(event) => setDigits(event.target.value.replace(/\D/g, '').slice(0, 4))}
         />
-        <Problem show={checked}>{problems.digits}</Problem>
+        <Problem id="digits-problem">{checked && problems.digits}</Problem>
       </div>
       <div className="field">
         <label htmlFor="type">Mandate type</label>
@@ -132,9 +139,10 @@ function MandateForm({ c }: { c: CaseFull }) {
           autoComplete="name"
           value={name}
           aria-invalid={checked && !!problems.name}
+          aria-describedby="caller-problem"
           onChange={(event) => setName(event.target.value)}
         />
-        <Problem show={checked}>{problems.name}</Problem>
+        <Problem id="caller-problem">{checked && problems.name}</Problem>
       </div>
       <ConfirmAction
         loanId={c.loan_id}
@@ -146,13 +154,9 @@ function MandateForm({ c }: { c: CaseFull }) {
         confirm="Submit mandate"
       >
         <p>
-          {bank} account ending <b>{digits}</b>, {type}. The next EMI will be taken from this account.
+          {bank} account ending <b>{digits}</b>, {type}. The next debit will be tried on this account.
         </p>
       </ConfirmAction>
     </section>
   )
-}
-
-function Problem({ show, children }: { show: boolean; children: string | null }) {
-  return show && children ? <span role="alert">{children}</span> : null
 }

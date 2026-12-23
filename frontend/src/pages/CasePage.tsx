@@ -13,7 +13,7 @@ const route = getRouteApi('/cases/$loanId')
 export function CasePage() {
   const { loanId } = route.useParams()
   return (
-    <CaseFrame loanId={loanId} showLine>
+    <CaseFrame loanId={loanId} showLine heading="Case">
       {(c) => (
         <>
           <div className="case-body">
@@ -49,7 +49,7 @@ function History({ loanId }: { loanId: string }) {
         <ErrorNote error={error} />
       ) : (
         byDay(data ?? [], day).map(([label, events]) => (
-          <div key={label}>
+          <div key={label} className="history-day">
             <h3>{label}</h3>
             <EventList events={events} />
           </div>

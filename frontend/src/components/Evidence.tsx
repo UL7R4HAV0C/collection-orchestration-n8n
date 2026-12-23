@@ -9,14 +9,24 @@ export function callWords(c: CaseFull): string | null {
 
 export function WhyItFailed({ c }: { c: CaseFull }) {
   const words = callWords(c)
+  // The voice workflow stores the transcript together with its explanation. Without one, the text is a summary.
+  const isTranscript = !!c.voice_reason_explanation
   return (
     <section>
       <h2>Why the payment failed</h2>
       {!c.bounce_date && <p>It has not failed. The EMI is due on {day(c.emi_due_date)}.</p>}
-      {words && (
-        <blockquote className="quote" lang={hasDevanagari(words) ? 'hi' : undefined}>
-          {words}
-        </blockquote>
+      {words && isTranscript && (
+        <figure>
+          <figcaption>Customer, on the call</figcaption>
+          <blockquote className="quote" lang={hasDevanagari(words) ? 'hi' : undefined}>
+            {words}
+          </blockquote>
+        </figure>
+      )}
+      {words && !isTranscript && (
+        <p>
+          <b>Call summary:</b> {words}
+        </p>
       )}
       {c.voice_reason_explanation && <p>{c.voice_reason_explanation}</p>}
       {c.bounce_date && !c.reason_code && (

@@ -18,6 +18,8 @@ interface Props {
   onDone?: () => void
   /** Return false to keep the dialog closed, for example when a form is incomplete. */
   onOpen?: () => boolean
+  /** Return false to stop the action, for example when a field inside the dialog is incomplete. */
+  canConfirm?: () => boolean
 }
 
 export function ConfirmAction({
@@ -32,6 +34,7 @@ export function ConfirmAction({
   disabled,
   onDone,
   onOpen,
+  canConfirm,
 }: Props) {
   const [open, setOpen] = useState(false)
   const mutation = useCaseAction(loanId, action)
@@ -43,6 +46,7 @@ export function ConfirmAction({
   }
 
   function run() {
+    if (canConfirm && !canConfirm()) return
     mutation.mutate(body, {
       onSuccess: () => {
         setOpen(false)

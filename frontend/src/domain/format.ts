@@ -48,8 +48,9 @@ export function days(count: number | null | undefined): string {
   return count === 1 ? '1 day' : `${count} days`
 }
 
-export function duration(ms: number | null): string {
-  if (ms == null) return 'Still running'
+export function duration(ms: number | null, status: string): string {
+  if (ms == null)
+    return ['running', 'waiting', 'new'].includes(status) ? 'not finished yet' : 'length not recorded'
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`
 }
 
@@ -85,6 +86,9 @@ export function phone(value: string | null | undefined): string {
 
 /** Why the payment failed: the customer's reason if known, otherwise the bank's code. */
 export function failure(c: { reason_code: string | null; nach_return_code: string | null }): string {
-  const code = c.reason_code ?? c.nach_return_code
-  return code ? readable(code) : 'Reason not known yet'
+  if (c.reason_code) return readable(c.reason_code)
+  const code = c.nach_return_code
+  if (!code) return 'Reason not known yet'
+  // Codes such as RTRN-005 mean nothing to most readers, so say what they are.
+  return /\d/.test(code) ? `Reason not known yet (bank code ${code})` : readable(code)
 }

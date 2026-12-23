@@ -1,4 +1,5 @@
 import { createRootRoute, createRoute, createRouter, Link, type RouterHistory } from '@tanstack/react-router'
+import { PageHead } from './components/PageHead'
 import { Shell } from './components/Shell'
 import { CASE_STATUSES } from './domain/case'
 import { type CaseFilter, STOPS } from './domain/journey'
@@ -36,13 +37,14 @@ export function parseFilter(raw: Record<string, unknown>): CaseFilter {
 const root = createRootRoute({
   component: Shell,
   notFoundComponent: () => (
-    <div className="panel empty">
-      <h1>This page does not exist</h1>
-      <p>The link may be old or mistyped.</p>
-      <Link to="/" className="button">
-        See all cases
-      </Link>
-    </div>
+    <>
+      <PageHead title="This page does not exist" text="The link may be old or mistyped." />
+      <div className="panel">
+        <Link to="/" className="button">
+          See all cases
+        </Link>
+      </div>
+    </>
   ),
 })
 

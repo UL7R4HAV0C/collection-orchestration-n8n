@@ -38,6 +38,9 @@
     color 0.15s,
     background 0.15s;
 }
+.nav a:focus-visible {
+  outline-offset: -4px;
+}
 .nav a:hover {
   background: var(--green-800);
   color: #fff;
@@ -49,7 +52,6 @@
 .count {
   background: var(--yellow);
   color: var(--ink);
-  border-radius: 3px;
   padding: 0.05rem 0.4rem;
   font-weight: 640;
   font-size: 0.875rem;
@@ -67,18 +69,22 @@
   color: #fff;
   font-weight: 600;
 }
+.page:focus {
+  outline: none;
+}
+.skip {
+  position: absolute;
+  z-index: 30;
+  left: 1rem;
+  top: -5rem;
+}
+.skip:focus {
+  top: 0.5rem;
+}
 .page {
   padding: 2rem var(--gutter) 5rem;
   max-width: 100rem;
   margin: 0 auto;
-}
-.page-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 0.75rem 2rem;
-  margin-bottom: 1.5rem;
 }
 .page-head p {
   margin-top: 0.35rem;
@@ -152,16 +158,13 @@
   margin-top: -2rem;
   padding: 2rem 0 2.25rem;
 }
-.band .page-head {
-  margin: 0;
-}
 .band .page-head + .line {
   margin-top: 2rem;
 }
 .band + :is(.panel, .runs, .stack) {
   margin-top: 1.5rem;
 }
-.band :is(.page-head p, .back) {
+.band :is(.page-head p, .back, .amount small) {
   color: var(--mint);
 }
 .band .high {
@@ -270,6 +273,11 @@ button.stop[aria-pressed="true"] .stop-name {
 .stop-figure b {
   color: #fff;
 }
+.stop-waiting {
+  display: block;
+  color: var(--yellow);
+  font-weight: 600;
+}
 .coaches {
   display: flex;
   flex-wrap: wrap;
@@ -281,7 +289,6 @@ button.stop[aria-pressed="true"] .stop-name {
 .coaches i {
   width: 22px;
   height: 14px;
-  border-radius: 2px;
   background: var(--mint);
 }
 .coaches i.waiting {
@@ -309,8 +316,10 @@ button.stop[aria-pressed="true"] .stop-name {
 .board {
   background: var(--yellow);
   color: var(--ink);
-  border-radius: var(--radius);
   padding: 1.35rem clamp(1rem, 2vw, 1.75rem);
+  /* The black keyline of a station board */
+  outline: 2px solid var(--ink);
+  outline-offset: -8px;
 }
 .board-list li {
   display: grid;
@@ -366,6 +375,9 @@ button.stop[aria-pressed="true"] .stop-name {
 }
 .table-scroll {
   overflow-x: auto;
+  /* Room for the focus ring */
+  padding: 0 6px;
+  margin: 0 -6px;
 }
 table {
   width: 100%;
@@ -392,6 +404,9 @@ th button {
   padding: 0.3rem 0;
   font-weight: inherit;
   color: inherit;
+}
+th:not([aria-sort]) button svg {
+  opacity: 0.65;
 }
 th button:hover,
 th[aria-sort] button {
@@ -485,7 +500,17 @@ td .sub {
 .input:hover {
   border-color: var(--ink);
 }
-.input[aria-invalid="true"] {
+.board .input {
+  border-color: var(--ink);
+}
+.problem {
+  color: var(--red);
+  font-weight: 600;
+}
+.problem:empty {
+  display: none;
+}
+.input.input[aria-invalid="true"] {
   border-color: var(--red);
   border-width: 2px;
 }
@@ -529,7 +554,6 @@ td .sub {
   justify-content: space-between;
   gap: 1.5rem;
   padding: 0.45rem 0.65rem;
-  border-radius: 3px;
   outline: none;
   cursor: pointer;
 }
@@ -631,6 +655,9 @@ td .sub {
 .empty {
   padding: 2rem 0;
 }
+.panel.empty {
+  padding: 2rem clamp(1rem, 2vw, 1.75rem);
+}
 .empty h2,
 .empty h3 {
   margin-bottom: 0.35rem;
@@ -707,13 +734,50 @@ td .sub {
     width: calc(100% + var(--gutter) * 2);
   }
   .nav a {
-    padding: 0.6rem 0.8rem 0.5rem;
+    padding: 0.6rem 0.6rem 0.5rem;
   }
   .brand {
     padding-bottom: 0.4rem;
   }
   h1 {
     font-size: 1.875rem;
+  }
+  .line {
+    --dot: 24px;
+    --track: 6px;
+  }
+  .stop {
+    gap: 0 0.8rem;
+    padding-bottom: 0.9rem;
+    align-items: baseline;
+  }
+  .stop .dot {
+    border-width: 5px;
+    align-self: start;
+  }
+  .stop .dot svg {
+    width: 14px;
+  }
+  button.stop {
+    grid-template-columns: var(--dot) 1fr auto auto;
+    min-height: 2.75rem;
+  }
+  .stop .dot {
+    grid-row: 1;
+  }
+  .stop-name {
+    margin-top: 0;
+    line-height: 24px;
+  }
+  .stop > .stop-figure {
+    grid-column: 3;
+  }
+  .stop > .stop-waiting {
+    grid-column: 4;
+  }
+  .stop-amount,
+  .stop > .coaches {
+    display: none;
   }
   .board-list .button {
     grid-column: 1 / -1;
@@ -748,6 +812,14 @@ td .sub {
     gap: 0.15rem 1rem;
     padding: 0.85rem 0;
     border-bottom: 1px solid var(--rule);
+  }
+  .cards-on-phone tr {
+    position: relative;
+  }
+  .cards-on-phone td:first-child a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
   }
   .cards-on-phone td {
     border: 0;

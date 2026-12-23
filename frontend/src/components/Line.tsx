@@ -31,9 +31,13 @@ export function NetworkLine({
               <b>
                 {stop.count} {stop.count === 1 ? 'case' : 'cases'}
               </b>
-              {stop.amount > 0 && `, ${money(stop.amount)}`}
+              {stop.amount > 0 && <span className="stop-amount">, {money(stop.amount)}</span>}
             </span>
-            {stop.waiting > 0 && <span className="sr-only">{stop.waiting} waiting for a person</span>}
+            {stop.waiting > 0 && (
+              <span className="stop-waiting">
+                {stop.waiting} {stop.waiting === 1 ? 'needs' : 'need'} a person
+              </span>
+            )}
             <span className="coaches" aria-hidden="true">
               {Array.from({ length: Math.min(stop.count, MAX_COACHES) }, (_, index) => (
                 <i key={index} className={index < stop.waiting ? 'waiting' : ''} />

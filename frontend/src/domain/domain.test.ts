@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseFilter } from '../router'
 import type { CaseFull, CaseSummary } from './case'
 import { CASE_STATUSES } from './case'
-import { confidence, day, money, phone, readable } from './format'
+import { confidence, day, duration, failure, money, phone, readable } from './format'
 import { STOPS, selectCases, stepsFor, stopIndex, summariseStops } from './journey'
 
 const make = (value: Partial<CaseSummary>) =>
@@ -33,6 +33,14 @@ describe('format', () => {
   it('shows days in Indian time', () => {
     expect(day('2026-05-26 20:00:00+00:00')).toBe('27 May 2026')
     expect(day('nonsense')).toBe('Not recorded')
+  })
+  it('explains a bare bank code and an unfinished run', () => {
+    expect(failure({ reason_code: null, nach_return_code: 'RTRN-005' })).toBe(
+      'Reason not known yet (bank code RTRN-005)',
+    )
+    expect(failure({ reason_code: null, nach_return_code: 'ACCOUNT_FROZEN' })).toBe('Account frozen')
+    expect(duration(null, 'crashed')).toBe('length not recorded')
+    expect(duration(null, 'waiting')).toBe('not finished yet')
   })
   it('spaces Indian numbers', () => expect(phone('+910000000001')).toBe('+91 00000 00001'))
 })

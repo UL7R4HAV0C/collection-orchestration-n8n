@@ -11,14 +11,18 @@
   gap: 0.25rem 1.5rem;
 }
 .case-title h1 {
-  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  font-size: var(--text-2xl);
 }
 .case-title .amount {
   margin-left: auto;
-  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-size: var(--text-2xl);
   font-weight: 640;
   font-stretch: 92%;
   line-height: 1.1;
+}
+.case-title .amount small {
+  font-size: var(--text-md);
+  font-weight: 500;
 }
 .case-title .meta {
   flex-basis: 100%;
@@ -107,6 +111,13 @@ h2 + .facts {
   flex: 1 1 10rem;
 }
 
+.history-day + .history-day {
+  margin-top: 1.5rem;
+}
+figcaption {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
 .day + .day {
   margin-top: 2rem;
 }
@@ -138,6 +149,18 @@ h2 + .facts {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.5rem;
   align-items: start;
+}
+.run-detail {
+  position: sticky;
+  top: 1.5rem;
+  max-height: calc(100dvh - 3rem);
+  overflow: auto;
+}
+.run-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
 }
 .run-row {
   display: grid;
@@ -207,6 +230,13 @@ h2 + .facts {
   }
   .case-side {
     position: static;
+    order: -1;
+  }
+  .run-detail {
+    position: static;
+    max-height: none;
+  }
+  .run-detail.open {
     order: -1;
   }
   .focus-page > .decide {

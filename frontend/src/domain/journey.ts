@@ -26,7 +26,7 @@ export const STATUS_LABEL: Record<CaseStatus, string> = {
   COLLECTED: 'Cash collected',
   REHAB_ALLOCATED: 'Needs new mandate',
   NACH_REREGISTERED: 'Mandate submitted',
-  NEXT_CYCLE: 'Waiting for next debit',
+  NEXT_CYCLE: 'Debit to confirm',
   CLOSED: 'Closed',
 }
 
@@ -49,6 +49,11 @@ export function stopIndex(status: CaseStatus): number {
 
 export function needsPerson(status: CaseStatus): boolean {
   return status in TASKS
+}
+
+/** The bounced instalment has been paid, even if the case is still open. */
+export function isCollected(status: CaseStatus): boolean {
+  return ['COLLECTED', 'REHAB_ALLOCATED', 'NACH_REREGISTERED', 'NEXT_CYCLE', 'CLOSED'].includes(status)
 }
 
 /** Highest priority first, then the longest overdue. */

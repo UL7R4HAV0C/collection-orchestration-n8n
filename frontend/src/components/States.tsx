@@ -34,6 +34,15 @@ export function ErrorNote({ error }: { error: Error | null }) {
   )
 }
 
+/** A form problem, linked to its field with aria-describedby. */
+export function Problem({ id, children }: { id: string; children: string | null | false }) {
+  return (
+    <span id={id} className="problem" role="alert">
+      {children}
+    </span>
+  )
+}
+
 export function Empty({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="empty">

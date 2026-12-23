@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { casesQuery } from '../api/queries'
+import { PageHead } from '../components/PageHead'
 import { Empty, LoadError, Loading } from '../components/States'
 import { WaitingBoard } from '../components/WaitingBoard'
 import { money } from '../domain/format'
@@ -8,11 +9,17 @@ import { byUrgency } from '../domain/journey'
 
 export function ApprovalsPage() {
   const { data, error, refetch } = useQuery(casesQuery)
+  const head = <PageHead title="Field visits" text="No agent leaves until a supervisor approves the visit." />
   if (!data) {
-    return error ? (
-      <LoadError error={error} retry={refetch} />
-    ) : (
-      <Loading label="Loading approvals" heights={[48, 220]} />
+    return (
+      <>
+        {head}
+        {error ? (
+          <LoadError error={error} retry={refetch} />
+        ) : (
+          <Loading label="Loading approvals" heights={[220]} />
+        )}
+      </>
     )
   }
   const pending = data.filter((item) => item.case_status === 'FIELD_PENDING').sort(byUrgency)
@@ -20,14 +27,7 @@ export function ApprovalsPage() {
 
   return (
     <div className="home">
-      <div className="band on-dark">
-        <header className="page-head">
-          <div>
-            <h1>Field visits</h1>
-            <p>No agent leaves until a supervisor approves the visit.</p>
-          </div>
-        </header>
-      </div>
+      {head}
       {pending.length > 0 && <WaitingBoard cases={pending} title="Waiting for your approval" />}
       <section className="panel">
         <h2>Agents out now</h2>
