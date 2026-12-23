@@ -1,35 +1,34 @@
 from fastapi import APIRouter, HTTPException
-from db import get_pool
+
+from db import LATEST_CASE, get_pool
 
 router = APIRouter()
 
-_SUMMARY_COLS = """
-    loan_id, customer_name, customer_phone, emi_amount,
-    case_status, risk_priority, bounce_date, created_at, updated_at,
-    nach_return_code, reason_code, ocr_classification, field_agent_name,
-    CASE
-        WHEN bounce_date IS NOT NULL
-        THEN (CURRENT_DATE - bounce_date::date)
-        ELSE NULL
-    END AS days_since_bounce
+# One row per loan: its newest EMI cycle.
+_LIST = """
+    SELECT * FROM (
+        SELECT DISTINCT ON (loan_id)
+            loan_id, customer_name, customer_phone, emi_amount, case_status, risk_priority,
+            bounce_date, nach_return_code, reason_code, ocr_classification,
+            field_agent_name, field_status, created_at, updated_at,
+            CURRENT_DATE - bounce_date::date AS days_since_bounce
+        FROM case_state
+        ORDER BY loan_id, emi_due_date DESC NULLS LAST, created_at DESC
+    ) latest
+    ORDER BY updated_at DESC
 """
 
 
 @router.get("/cases")
 async def list_cases():
     pool = await get_pool()
-    rows = await pool.fetch(
-        f"SELECT {_SUMMARY_COLS} FROM case_state ORDER BY updated_at DESC"
-    )
-    return [dict(r) for r in rows]
+    return [dict(r) for r in await pool.fetch(_LIST)]
 
 
 @router.get("/cases/{loan_id}")
 async def get_case(loan_id: str):
     pool = await get_pool()
-    row = await pool.fetchrow(
-        "SELECT * FROM case_state WHERE loan_id = $1", loan_id
-    )
+    row = await pool.fetchrow(f"SELECT * FROM case_state WHERE id = {LATEST_CASE}", loan_id)
     if not row:
         raise HTTPException(status_code=404, detail="Case not found")
-    return dict(row)
+    return {k: v for k, v in dict(row).items() if k != "supervisor_resume_token"}

@@ -19,3 +19,10 @@ async def close_pool() -> None:
     if _pool:
         await _pool.close()
         _pool = None
+
+
+# A loan has one row per EMI cycle. This picks the newest one; $1 is the loan id.
+LATEST_CASE = """(
+    SELECT id FROM case_state WHERE loan_id = $1
+    ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1
+)"""

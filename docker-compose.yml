@@ -80,6 +80,7 @@ services:
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN}
       TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER}
       WEBHOOK_URL: ${WEBHOOK_URL}
+      INTERNAL_WEBHOOK_KEY: ${INTERNAL_WEBHOOK_KEY}
     depends_on:
       postgres:
         condition: service_healthy

@@ -4,12 +4,13 @@ from typing import Annotated, Literal
 import httpx
 from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, Field
-from n8n_client import WorkflowError, call_n8n_webhook, post_n8n_webhook
-from db import get_pool
+
+from db import LATEST_CASE, get_pool
+from n8n_client import call_workflow
 
 router = APIRouter()
 
-# The workflows paste these values into SQL text, so quotes and other syntax must not reach them.
+# Workflows receive these values too, so quotes and other SQL syntax are refused here as well.
 SAFE_TEXT = r"^[\w .\-]{1,60}$"
 SAFE_CODE = r"^[A-Za-z0-9_\-]{1,60}$"
 LoanId = Annotated[str, Path(pattern=SAFE_CODE)]
@@ -18,23 +19,13 @@ MandateType = Literal[
 ]
 
 
-async def _require_status(loan_id: str, allowed: tuple[str, ...], action: str):
-    pool = await get_pool()
-    row = await pool.fetchrow(
-        "SELECT case_status, emi_amount FROM case_state WHERE loan_id = $1", loan_id
-    )
-    if not row:
-        raise HTTPException(status_code=404, detail="Case not found")
-    if row["case_status"] not in allowed:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Case is '{row['case_status']}'. You can {action} only from {' or '.join(allowed)}.",
-        )
-    return row
-
-
 class ApproveFieldBody(BaseModel):
-    supervisor: str = Field("Supervisor", pattern=SAFE_TEXT)
+    supervisor: str = Field(pattern=SAFE_TEXT)
+
+
+class HoldFieldBody(BaseModel):
+    supervisor: str = Field(pattern=SAFE_TEXT)
+    reason: str = Field(min_length=3, max_length=300)
 
 
 class SubmitEmandateBody(BaseModel):
@@ -48,161 +39,126 @@ class TriggerBounceBody(BaseModel):
     return_code: str = Field("INSUFFICIENT_FUNDS", pattern=SAFE_CODE)
 
 
+async def _case_in(loan_id: str, *allowed: str) -> dict:
+    """The newest case row for a loan, if its status allows the action."""
+    pool = await get_pool()
+    row = await pool.fetchrow(
+        f"SELECT id, case_status, emi_amount, customer_phone FROM case_state WHERE id = {LATEST_CASE}",
+        loan_id,
+    )
+    if not row:
+        raise HTTPException(404, "Case not found")
+    if row["case_status"] not in allowed:
+        raise HTTPException(409, "This case has already moved on. Refresh to see where it is now.")
+    return dict(row)
+
+
+async def _run(path: str, body: dict) -> dict:
+    try:
+        return {"success": True, "result": await call_workflow(path, body)}
+    except httpx.TimeoutException:
+        raise HTTPException(
+            504, "The workflow is taking longer than usual. Check the case before trying again."
+        )
+    except Exception as e:
+        raise HTTPException(502, str(e) or "The workflow server could not be reached.")
+
+
 @router.post("/cases/{loan_id}/trigger-bounce")
 async def trigger_bounce(loan_id: LoanId, body: TriggerBounceBody):
-    pool = await get_pool()
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            "SELECT case_status, emi_amount FROM case_state WHERE loan_id = $1", loan_id
-        )
-    if not row:
-        raise HTTPException(status_code=404, detail="Case not found")
-    if row["case_status"] != "PRE_DUE":
-        raise HTTPException(
-            status_code=400,
-            detail=f"Case is '{row['case_status']}' — can only trigger bounce from PRE_DUE"
-        )
-    try:
-        # Step 1: run bounce detection (marks BOUNCED, creates payment link, sends SMS)
-        bounce_error = None
-        try:
-            await post_n8n_webhook(
-                "nach-bounce",
-                {
-                    "loan_id": loan_id,
-                    "return_code": body.return_code,
-                    "amount": float(row["emi_amount"]),
-                },
-            )
-        except WorkflowError as e:
-            bounce_error = e  # the case may already be BOUNCED, so still route it onwards
-        # Step 2: trigger orchestrator so it routes to voice bot
-        result = await post_n8n_webhook(
-            "orchestrator/nach-bounce",
-            {"loan_id": loan_id},
-        )
-        if bounce_error:
-            raise bounce_error
-        return {"success": True, "result": result}
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    case = await _case_in(loan_id, "PRE_DUE")
+    return await _run("nach-bounce", {
+        "loan_id": loan_id,
+        "return_code": body.return_code,
+        "amount": float(case["emi_amount"] or 0),
+    })
 
 
 @router.post("/cases/{loan_id}/approve-field")
 async def approve_field(loan_id: LoanId, body: ApproveFieldBody):
-    try:
-        result = await call_n8n_webhook(
-            "supervisor-approve",
-            {"loan_id": loan_id, "supervisor": body.supervisor},
-        )
-        return {"success": True, "result": result}
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    await _case_in(loan_id, "FIELD_PENDING")
+    return await _run("supervisor-approve", {"loan_id": loan_id, "supervisor": body.supervisor})
 
 
-@router.post("/cases/{loan_id}/submit-emandate")
-async def submit_emandate(loan_id: LoanId, body: SubmitEmandateBody):
-    try:
-        result = await call_n8n_webhook(
-            "emandate-submitted",
-            {
-                "loan_id": loan_id,
-                "bank": body.new_bank,  # names workflow 09 reads
-                "account_last4": body.account_last4,
-                "mandate_type": body.mandate_type,
-                "tele_caller": body.tele_caller_name,
-            },
+@router.post("/cases/{loan_id}/hold-field")
+async def hold_field(loan_id: LoanId, body: HoldFieldBody):
+    """Keep the agent back. The case stays FIELD_PENDING and can still be approved later."""
+    case = await _case_in(loan_id, "FIELD_PENDING")
+    pool = await get_pool()
+    async with pool.acquire() as conn, conn.transaction():
+        await conn.execute("UPDATE case_state SET field_status = 'ON_HOLD' WHERE id = $1", case["id"])
+        await conn.execute(
+            "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, 'field', $2, true)",
+            loan_id, f"Visit put on hold by {body.supervisor}: {body.reason}",
         )
-        return {"success": True, "result": result}
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    return {"success": True}
 
 
 @router.post("/cases/{loan_id}/record-collection")
 async def record_collection(loan_id: LoanId):
-    """Field agent has the cash: issues the receipt, messages the customer, starts case analysis."""
-    await _require_status(loan_id, ("FIELD_DISPATCHED",), "record a collection")
-    try:
-        result = await call_n8n_webhook("field-collected", {"loan_id": loan_id})
-        return {"success": True, "result": result}
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    """The agent has the cash: issues the receipt, messages the customer, starts case analysis."""
+    await _case_in(loan_id, "FIELD_DISPATCHED")
+    return await _run("field-collected", {"loan_id": loan_id})
 
 
-@router.post("/cases/{loan_id}/record-debit")
-async def record_debit(loan_id: LoanId):
-    """The next instalment cleared on the new mandate: closes the case."""
-    row = await _require_status(loan_id, ("NEXT_CYCLE", "NACH_REREGISTERED"), "record a cleared debit")
-    try:
-        result = await post_n8n_webhook(
-            "nach-success",
-            {"loan_id": loan_id, "status": "SUCCESS", "amount": float(row["emi_amount"] or 0)},
-        )
-        return {"success": True, "result": result}
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+@router.post("/cases/{loan_id}/submit-emandate")
+async def submit_emandate(loan_id: LoanId, body: SubmitEmandateBody):
+    await _case_in(loan_id, "REHAB_ALLOCATED")
+    return await _run("emandate-submitted", {
+        "loan_id": loan_id,
+        "bank": body.new_bank,
+        "account_last4": body.account_last4,
+        "mandate_type": body.mandate_type,
+        "tele_caller": body.tele_caller_name,
+    })
 
 
 @router.post("/cases/{loan_id}/trigger-next-cycle")
 async def trigger_next_cycle(loan_id: LoanId):
-    pool = await get_pool()
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            "SELECT case_status FROM case_state WHERE loan_id = $1", loan_id
-        )
-    if not row:
-        raise HTTPException(status_code=404, detail="Case not found")
-    if row["case_status"] != "NEXT_CYCLE":
-        raise HTTPException(
-            status_code=400,
-            detail=f"Case is '{row['case_status']}' — trigger-next-cycle only works for NEXT_CYCLE cases"
-        )
-    try:
-        result = await post_n8n_webhook("trigger-next-cycle", {})
-        return {"success": True, "result": result}
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    """Send this customer the reminder for the next debit."""
+    await _case_in(loan_id, "NEXT_CYCLE")
+    return await _run("trigger-next-cycle", {"loan_id": loan_id})
+
+
+class RecordDebitBody(BaseModel):
+    cleared: bool
+
+
+@router.post("/cases/{loan_id}/record-debit")
+async def record_debit(loan_id: LoanId, body: RecordDebitBody):
+    """Cleared closes the case. Failed sends it back for another mandate."""
+    case = await _case_in(loan_id, "NEXT_CYCLE", "NACH_REREGISTERED")
+    return await _run("nach-success", {
+        "loan_id": loan_id,
+        "status": "SUCCESS" if body.cleared else "FAILED",
+        "amount": float(case["emi_amount"] or 0),
+    })
 
 
 @router.post("/cases/{loan_id}/call-customer")
 async def call_customer(loan_id: LoanId):
-    pool = await get_pool()
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            "SELECT customer_phone, case_status FROM case_state WHERE loan_id = $1", loan_id
-        )
-    if not row:
-        raise HTTPException(status_code=404, detail="Case not found")
-    # Gate on case status — tele-caller calls are only valid during NACH rehab
-    if row["case_status"] != "REHAB_ALLOCATED":
-        raise HTTPException(
-            status_code=400,
-            detail=f"Case is '{row['case_status']}' — call-customer only valid for REHAB_ALLOCATED cases"
-        )
-
-    account_sid = os.environ.get("TWILIO_ACCOUNT_SID", "")
-    auth_token = os.environ.get("TWILIO_AUTH_TOKEN", "")
-    from_number = os.environ.get("TWILIO_PHONE_NUMBER", "")
-    webhook_url = os.environ.get("WEBHOOK_URL", "")
-
-    if not all([account_sid, auth_token, from_number, webhook_url]):
-        raise HTTPException(status_code=500, detail="Twilio env vars not configured in backend")
-
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        r = await client.post(
-            f"https://api.twilio.com/2010-04-01/Accounts/{account_sid}/Calls.json",
-            auth=(account_sid, auth_token),
-            data={
-                "To": row["customer_phone"],
-                "From": from_number,
-                "Url": f"{webhook_url}/webhook/twiml/pre-due",
-            },
-        )
-
-    if r.status_code not in (200, 201):
-        # Log full Twilio error server-side; return generic message to client
+    case = await _case_in(loan_id, "REHAB_ALLOCATED")
+    sid, token, sender, public_url = (
+        os.environ.get(name, "")
+        for name in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_PHONE_NUMBER", "WEBHOOK_URL")
+    )
+    if not all([sid, token, sender, public_url]):
+        raise HTTPException(503, "Calling is not set up on the server. Add the Twilio settings to .env.")
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            r = await client.post(
+                f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json",
+                auth=(sid, token),
+                data={
+                    "To": case["customer_phone"],
+                    "From": sender,
+                    "Url": f"{public_url.rstrip('/')}/webhook/twiml/mandate-help",
+                },
+            )
+    except httpx.HTTPError:
+        raise HTTPException(502, "The phone service did not answer. Try again in a minute.")
+    if r.is_error:
+        # Twilio's reply can hold account details, so it stays in the server log.
         print(f"[call-customer] Twilio error {r.status_code} for {loan_id}: {r.text}")
-        raise HTTPException(status_code=502, detail="Failed to initiate call")
-
-    call_data = r.json()
-    return {"call_sid": call_data["sid"], "status": call_data["status"], "to": row["customer_phone"]}
+        raise HTTPException(502, "The phone service refused the call. The server log has the reason.")
+    return {"success": True, "status": r.json().get("status")}

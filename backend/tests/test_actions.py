@@ -1,57 +1,114 @@
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import httpx
 import pytest
-from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 
+from main import app
+from n8n_client import WorkflowError, _webhook_result
 
-def test_approve_field_calls_webhook():
-    mock_result = {"loan_id": "LOAN-TEST-001"}
-
-    with patch("db.get_pool", AsyncMock(return_value=None)):
-        with patch("routers.actions.call_n8n_webhook", AsyncMock(return_value=mock_result)):
-            from main import app
-            with TestClient(app) as client:
-                resp = client.post(
-                    "/api/cases/LOAN-TEST-001/approve-field",
-                    json={"supervisor": "Vikram"},
-                )
-                assert resp.status_code == 200
-                data = resp.json()
-                assert data["success"] is True
-                assert data["result"]["loan_id"] == "LOAN-TEST-001"
+MANDATE = {"new_bank": "Kotak", "account_last4": "9911", "mandate_type": "UPI Autopay", "tele_caller_name": "Priya"}
+HOLD = {"supervisor": "Vikram", "reason": "Customer pays online today"}
+BAD = "x'; DROP TABLE a; --"
 
 
-def test_approve_field_default_supervisor():
-    with patch("db.get_pool", AsyncMock(return_value=None)):
-        with patch("routers.actions.call_n8n_webhook", AsyncMock(return_value={})):
-            from main import app
-            with TestClient(app) as client:
-                resp = client.post("/api/cases/LOAN-TEST-001/approve-field", json={})
-                assert resp.status_code == 200
+class Api:
+    def __init__(self, status):
+        self.row = status and {"id": 7, "case_status": status, "emi_amount": 6400, "customer_phone": "+910000000001"}
+        self.workflow = AsyncMock(return_value={})
+        self.conn = MagicMock(execute=AsyncMock())
+
+    def post(self, path, body=None, loan="LOAN-1"):
+        pool = MagicMock(fetchrow=AsyncMock(return_value=self.row))
+        pool.acquire.return_value.__aenter__ = AsyncMock(return_value=self.conn)
+        pool.acquire.return_value.__aexit__ = AsyncMock(return_value=False)
+        self.conn.transaction.return_value.__aenter__ = AsyncMock()
+        self.conn.transaction.return_value.__aexit__ = AsyncMock(return_value=False)
+        with patch("main.get_pool", AsyncMock()), \
+             patch("routers.actions.get_pool", AsyncMock(return_value=pool)), \
+             patch("routers.actions.call_workflow", self.workflow), TestClient(app) as client:
+            return client.post(f"/api/cases/{loan}/{path}", json=body or {})
 
 
-def test_submit_emandate_calls_webhook():
-    with patch("db.get_pool", AsyncMock(return_value=None)):
-        with patch("routers.actions.call_n8n_webhook", AsyncMock(return_value={"success": True})):
-            from main import app
-            with TestClient(app) as client:
-                resp = client.post(
-                    "/api/cases/LOAN-TEST-001/submit-emandate",
-                    json={
-                        "new_bank": "ICICI",
-                        "account_last4": "4721",
-                        "mandate_type": "E-mandate (net banking)",
-                        "tele_caller_name": "Anjali",
-                    },
-                )
-                assert resp.status_code == 200
-                assert resp.json()["success"] is True
+@pytest.mark.parametrize("path,status,body,webhook,sent", [
+    ("trigger-bounce", "PRE_DUE", {}, "nach-bounce",
+     {"loan_id": "LOAN-1", "return_code": "INSUFFICIENT_FUNDS", "amount": 6400.0}),
+    ("approve-field", "FIELD_PENDING", {"supervisor": "Vikram"}, "supervisor-approve",
+     {"loan_id": "LOAN-1", "supervisor": "Vikram"}),
+    ("record-collection", "FIELD_DISPATCHED", {}, "field-collected", {"loan_id": "LOAN-1"}),
+    ("submit-emandate", "REHAB_ALLOCATED", MANDATE, "emandate-submitted",
+     {"loan_id": "LOAN-1", "bank": "Kotak", "account_last4": "9911", "mandate_type": "UPI Autopay", "tele_caller": "Priya"}),
+    ("trigger-next-cycle", "NEXT_CYCLE", {}, "trigger-next-cycle", {"loan_id": "LOAN-1"}),
+    ("record-debit", "NEXT_CYCLE", {"cleared": True}, "nach-success",
+     {"loan_id": "LOAN-1", "status": "SUCCESS", "amount": 6400.0}),
+    ("record-debit", "NEXT_CYCLE", {"cleared": False}, "nach-success",
+     {"loan_id": "LOAN-1", "status": "FAILED", "amount": 6400.0}),
+])
+def test_action_starts_its_workflow(path, status, body, webhook, sent):
+    api = Api(status)
+    assert api.post(path, body).status_code == 200
+    api.workflow.assert_awaited_once_with(webhook, sent)
 
 
-def test_submit_emandate_missing_fields():
-    from main import app
-    with TestClient(app) as client:
-        resp = client.post(
-            "/api/cases/LOAN-TEST-001/submit-emandate",
-            json={"new_bank": "ICICI"},  # missing required fields
-        )
-        assert resp.status_code == 422  # FastAPI validation error
+ACTIONS = [("trigger-bounce", {}), ("approve-field", {"supervisor": "V"}), ("hold-field", HOLD),
+           ("record-collection", {}), ("submit-emandate", MANDATE), ("trigger-next-cycle", {}),
+           ("record-debit", {"cleared": True}), ("call-customer", {})]
+
+
+@pytest.mark.parametrize("path,body", ACTIONS)
+def test_wrong_status_missing_case_and_unsafe_loan_change_nothing(path, body):
+    for status, loan, code in [("COLLECTED", "LOAN-1", 409), (None, "LOAN-1", 404), ("PRE_DUE", "L' OR '1'='1", 422)]:
+        api = Api(status)
+        assert api.post(path, body, loan).status_code == code
+        api.workflow.assert_not_awaited()
+        api.conn.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("path,status,body", [
+    ("approve-field", "FIELD_PENDING", {"supervisor": BAD}),
+    ("approve-field", "FIELD_PENDING", {}),
+    ("trigger-bounce", "PRE_DUE", {"return_code": BAD}),
+    ("record-debit", "NEXT_CYCLE", {}),
+    *[("submit-emandate", "REHAB_ALLOCATED", {**MANDATE, field: BAD}) for field in MANDATE],
+])
+def test_unsafe_or_missing_values_are_refused(path, status, body):
+    api = Api(status)
+    assert api.post(path, body).status_code == 422
+    api.workflow.assert_not_awaited()
+
+
+def test_hold_keeps_the_agent_back_and_logs_why():
+    api = Api("FIELD_PENDING")
+    assert api.post("hold-field", HOLD).status_code == 200
+    api.workflow.assert_not_awaited()
+    update, log = api.conn.execute.await_args_list
+    assert "ON_HOLD" in update.args[0] and update.args[1] == 7
+    assert log.args[1:] == ("LOAN-1", "Visit put on hold by Vikram: Customer pays online today")
+
+
+@pytest.mark.parametrize("error,code", [(WorkflowError("stopped"), 502), (httpx.ReadTimeout("slow"), 504)])
+def test_workflow_failure_is_reported(error, code):
+    api = Api("FIELD_DISPATCHED")
+    api.workflow.side_effect = error
+    resp = api.post("record-collection")
+    assert resp.status_code == code and resp.json()["detail"]
+
+
+def test_error_status_from_n8n_is_not_success():
+    req = httpx.Request("POST", "http://n8n/webhook/x")
+    with pytest.raises(WorkflowError):
+        _webhook_result(httpx.Response(500, request=req, text="boom"))
+    assert _webhook_result(httpx.Response(200, request=req)) == {}
+
+
+def test_call_uses_the_mandate_script_and_hides_twilio_errors(monkeypatch):
+    for name, value in {"TWILIO_ACCOUNT_SID": "sid", "TWILIO_AUTH_TOKEN": "t", "TWILIO_PHONE_NUMBER": "+1",
+                        "WEBHOOK_URL": "https://x.test/"}.items():
+        monkeypatch.setenv(name, value)
+    req = httpx.Request("POST", "https://api.twilio.com")
+    for reply, code in [(httpx.Response(201, request=req, json={"status": "queued"}), 200),
+                        (httpx.Response(401, request=req, text="account sid"), 502)]:
+        with patch("routers.actions.httpx.AsyncClient.post", AsyncMock(return_value=reply)) as post:
+            resp = Api("REHAB_ALLOCATED").post("call-customer")
+            assert resp.status_code == code and "sid" not in resp.text
+            assert post.await_args.kwargs["data"]["Url"] == "https://x.test/webhook/twiml/mandate-help"

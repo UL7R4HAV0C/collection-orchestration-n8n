@@ -86,17 +86,13 @@ def _webhook_result(r: httpx.Response) -> dict:
     return r.json() if r.content else {}
 
 
-async def call_n8n_webhook(path: str, params: dict) -> dict:
-    """Call an n8n webhook with GET + query params. Raises WorkflowError if it failed."""
+async def call_workflow(path: str, body: dict) -> dict:
+    """Start an n8n workflow. Raises WorkflowError if n8n refused or failed."""
     async with httpx.AsyncClient(timeout=15.0) as client:
         return _webhook_result(
-            await client.get(f"{N8N_BASE_URL}/webhook/{path}", params=params)
-        )
-
-
-async def post_n8n_webhook(path: str, body: dict) -> dict:
-    """Call an n8n webhook with POST + JSON body. Raises WorkflowError if it failed."""
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        return _webhook_result(
-            await client.post(f"{N8N_BASE_URL}/webhook/{path}", json=body)
+            await client.post(
+                f"{N8N_BASE_URL}/webhook/{path}",
+                json=body,
+                headers={"x-internal-key": os.environ.get("INTERNAL_WEBHOOK_KEY", "")},
+            )
         )
