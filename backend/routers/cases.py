@@ -6,6 +6,7 @@ router = APIRouter()
 _SUMMARY_COLS = """
     loan_id, customer_name, customer_phone, emi_amount,
     case_status, risk_priority, bounce_date, created_at, updated_at,
+    nach_return_code, reason_code, ocr_classification, field_agent_name,
     CASE
         WHEN bounce_date IS NOT NULL
         THEN (CURRENT_DATE - bounce_date::date)

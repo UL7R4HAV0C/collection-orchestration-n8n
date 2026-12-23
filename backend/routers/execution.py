@@ -86,7 +86,7 @@ async def get_case_execution(loan_id: str):
                 break
 
         if matched is None:
-            matched = await get_execution_with_data(exec_list[0]["id"])
+            raise HTTPException(status_code=404, detail="No recent run mentions this case")
 
         return _parse_execution(matched)
 

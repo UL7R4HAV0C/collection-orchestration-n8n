@@ -1,22 +1,40 @@
 import os
 import httpx
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-from n8n_client import call_n8n_webhook, post_n8n_webhook
+from pydantic import BaseModel, Field
+from n8n_client import WorkflowError, call_n8n_webhook, post_n8n_webhook
 from db import get_pool
 
 router = APIRouter()
 
+# The workflows paste these values into SQL text, so quotes and other syntax must not reach them.
+SAFE_TEXT = r"^[\w .\-]{1,60}$"
+
+
+async def _require_status(loan_id: str, allowed: tuple[str, ...], action: str):
+    pool = await get_pool()
+    row = await pool.fetchrow(
+        "SELECT case_status, emi_amount FROM case_state WHERE loan_id = $1", loan_id
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Case not found")
+    if row["case_status"] not in allowed:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Case is '{row['case_status']}'. You can {action} only from {' or '.join(allowed)}.",
+        )
+    return row
+
 
 class ApproveFieldBody(BaseModel):
-    supervisor: str = "Supervisor"
+    supervisor: str = Field("Supervisor", pattern=SAFE_TEXT)
 
 
 class SubmitEmandateBody(BaseModel):
-    new_bank: str
-    account_last4: str
+    new_bank: str = Field(pattern=SAFE_TEXT)
+    account_last4: str = Field(pattern=r"^[0-9]{4}$")
     mandate_type: str
-    tele_caller_name: str
+    tele_caller_name: str = Field(pattern=SAFE_TEXT)
 
 
 class TriggerBounceBody(BaseModel):
@@ -39,19 +57,25 @@ async def trigger_bounce(loan_id: str, body: TriggerBounceBody):
         )
     try:
         # Step 1: run bounce detection (marks BOUNCED, creates payment link, sends SMS)
-        await post_n8n_webhook(
-            "nach-bounce",
-            {
-                "loan_id": loan_id,
-                "return_code": body.return_code,
-                "amount": float(row["emi_amount"]),
-            },
-        )
+        bounce_error = None
+        try:
+            await post_n8n_webhook(
+                "nach-bounce",
+                {
+                    "loan_id": loan_id,
+                    "return_code": body.return_code,
+                    "amount": float(row["emi_amount"]),
+                },
+            )
+        except WorkflowError as e:
+            bounce_error = e  # the case may already be BOUNCED, so still route it onwards
         # Step 2: trigger orchestrator so it routes to voice bot
         result = await post_n8n_webhook(
             "orchestrator/nach-bounce",
             {"loan_id": loan_id},
         )
+        if bounce_error:
+            raise bounce_error
         return {"success": True, "result": result}
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e))
@@ -76,11 +100,36 @@ async def submit_emandate(loan_id: str, body: SubmitEmandateBody):
             "emandate-submitted",
             {
                 "loan_id": loan_id,
-                "new_bank": body.new_bank,
+                "bank": body.new_bank,  # names workflow 09 reads
                 "account_last4": body.account_last4,
                 "mandate_type": body.mandate_type,
-                "tele_caller_name": body.tele_caller_name,
+                "tele_caller": body.tele_caller_name,
             },
+        )
+        return {"success": True, "result": result}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.post("/cases/{loan_id}/record-collection")
+async def record_collection(loan_id: str):
+    """Field agent has the cash: issues the receipt, messages the customer, starts case analysis."""
+    await _require_status(loan_id, ("FIELD_DISPATCHED",), "record a collection")
+    try:
+        result = await call_n8n_webhook("field-collected", {"loan_id": loan_id})
+        return {"success": True, "result": result}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.post("/cases/{loan_id}/record-debit")
+async def record_debit(loan_id: str):
+    """The next instalment cleared on the new mandate: closes the case."""
+    row = await _require_status(loan_id, ("NEXT_CYCLE", "NACH_REREGISTERED"), "record a cleared debit")
+    try:
+        result = await post_n8n_webhook(
+            "nach-success",
+            {"loan_id": loan_id, "status": "SUCCESS", "amount": float(row["emi_amount"] or 0)},
         )
         return {"success": True, "result": result}
     except Exception as e:
