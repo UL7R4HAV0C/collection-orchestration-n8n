@@ -91,6 +91,8 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
+    environment:
+      USE_POLLING: "true"
     depends_on:
       - backend
 

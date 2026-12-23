@@ -23,3 +23,6 @@ node_modules/
 .n8n_tmp_*
 **/__pycache__/
 *.pyc
+
+# Frontend build output
+frontend/dist/
