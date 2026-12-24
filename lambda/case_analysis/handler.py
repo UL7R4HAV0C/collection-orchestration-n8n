@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import base64
 import urllib.request
 from datetime import datetime
@@ -82,10 +83,32 @@ def _call_claude(system_prompt, user_message):
         return None, text  # raw fallback
 
 
+# The request to this address carries the Twilio login, so nothing else may ever be fetched.
+TWILIO_RECORDING = re.compile(r'https://api\.twilio\.com/2010-04-01/Accounts/AC[0-9a-f]{32}/Recordings/RE[0-9a-f]{32}(\.mp3)?')
+
+
+class _DropLoginOnRedirect(urllib.request.HTTPRedirectHandler):
+    """Twilio may redirect to the media file. The login must not travel along."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.startswith('https://'):
+            return None
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new:
+            new.remove_header('Authorization')
+        return new
+
+
+_twilio = urllib.request.build_opener(_DropLoginOnRedirect)
+
+
 def _upload_recording_to_s3(recording_url, loan_id):
     """Download recording from Twilio and upload to S3. Returns s3:// URL or None."""
     if not recording_url or recording_url == 'mock' or not S3_BUCKET:
-        print(f'S3 upload skipped: recording_url={recording_url!r} S3_BUCKET={S3_BUCKET!r}')
+        print('S3 upload skipped: no recording or no bucket')
+        return None
+    if not isinstance(recording_url, str) or not TWILIO_RECORDING.fullmatch(recording_url):
+        print('S3 upload refused: not a Twilio recording address')
         return None
 
     account_sid = os.environ.get('TWILIO_ACCOUNT_SID', '')
@@ -97,13 +120,12 @@ def _upload_recording_to_s3(recording_url, loan_id):
     # Twilio RecordingUrl from <Record recordingStatusCallback> has no extension.
     # Append .mp3 to get audio — without it Twilio returns a redirect to the media file.
     mp3_url = recording_url if recording_url.endswith('.mp3') else recording_url + '.mp3'
-    print(f'S3 upload: downloading {mp3_url}')
 
     try:
         req = urllib.request.Request(mp3_url)
         creds = base64.b64encode(f'{account_sid}:{auth_token}'.encode()).decode()
         req.add_header('Authorization', f'Basic {creds}')
-        with urllib.request.urlopen(req, timeout=15) as r:
+        with _twilio.open(req, timeout=15) as r:
             audio_data = r.read()
         print(f'S3 upload: downloaded {len(audio_data)} bytes')
 
@@ -216,8 +238,11 @@ def lambda_handler(event, context):
         loan_id = body.get('loan_id')
         if not loan_id:
             return _response(400, {'error': 'Missing required field: loan_id'})
-    except json.JSONDecodeError as e:
-        return _response(400, {'error': f'Invalid JSON body: {e}'})
+    except (json.JSONDecodeError, AttributeError):
+        return _response(400, {'error': 'The body must be a JSON object'})
+    # It becomes part of the S3 path.
+    if not isinstance(loan_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', loan_id):
+        return _response(400, {'error': 'Invalid loan_id'})
 
     prompt_name = body.get('prompt_name', 'case_analysis')
 
@@ -229,7 +254,9 @@ def lambda_handler(event, context):
         else:
             return _handle_case_analysis(body, loan_id)
     except Exception as e:
-        return _response(500, {'error': str(e)})
+        # The reason can hold account details, so it stays in the log.
+        print(f'{prompt_name!r} failed: {type(e).__name__}: {e}')
+        return _response(500, {'error': 'The analysis failed. The Lambda log has the reason.'})
 
 
 def _response(status_code, body_dict):

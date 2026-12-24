@@ -15,13 +15,14 @@ Run from repo root:
 
 import boto3
 import json
+import os
 import sys
 from botocore.exceptions import ClientError
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
 REGION = "ap-south-1"
-BUCKET_NAME = "your-collections-bucket"
+BUCKET_NAME = os.environ.get("S3_BUCKET", "")
 BEDROCK_MODEL_ID = "global.anthropic.claude-sonnet-4-6"
 
 
@@ -139,6 +140,9 @@ def main():
         sys.exit(1)
 
     bucket_name = BUCKET_NAME
+    if not bucket_name:
+        print("ERROR: choose a bucket name first, for example: S3_BUCKET=your-name-collections python scripts/setup_aws.py")
+        sys.exit(1)
 
     # S3 setup
     s3 = boto3.client("s3", region_name=REGION)

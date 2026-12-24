@@ -3,19 +3,24 @@
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": [
-        "bedrock:InvokeModel",
-        "bedrock:Converse",
-        "bedrock:GetPrompt"
-      ],
-      "Resource": "*"
+      "Action": "bedrock:InvokeModel",
+      "Resource": [
+        "arn:aws:bedrock:*:*:inference-profile/global.anthropic.claude-sonnet-4-6",
+        "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-4-6",
+        "arn:aws:bedrock:::foundation-model/anthropic.claude-sonnet-4-6"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "bedrock:GetPrompt",
+      "Resource": "arn:aws:bedrock:ap-south-1:*:prompt/*"
     },
     {
       "Effect": "Allow",
       "Action": [
         "s3:PutObject"
       ],
-      "Resource": "arn:aws:s3:::your-collections-bucket/*"
+      "Resource": "arn:aws:s3:::${S3_BUCKET}/*"
     }
   ]
 }

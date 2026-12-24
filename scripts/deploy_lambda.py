@@ -67,8 +67,13 @@ def zip_handler():
 
 # ── IAM ──────────────────────────────────────────────────────────────────────
 
-def ensure_role(iam):
-    bedrock_policy = load_json(os.path.join(CONFIG_IAM, 'bedrock_invoke_policy.json'))
+def ensure_role(iam, env):
+    bucket = env.get('S3_BUCKET', '')
+    if not bucket:
+        raise SystemExit('S3_BUCKET is not set in .env')
+    bedrock_policy = json.loads(
+        json.dumps(load_json(os.path.join(CONFIG_IAM, 'bedrock_invoke_policy.json'))).replace('${S3_BUCKET}', bucket)
+    )
 
     try:
         role = iam.get_role(RoleName=ROLE_NAME)
@@ -292,7 +297,7 @@ def main():
     print('-' * 50)
     print('Step 1: IAM Role')
     print('-' * 50)
-    role_arn = ensure_role(iam)
+    role_arn = ensure_role(iam, env)
 
     print()
     print('-' * 50)

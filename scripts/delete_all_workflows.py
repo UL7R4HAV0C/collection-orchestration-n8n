@@ -69,7 +69,10 @@ def main():
         print("No workflows found — nothing to delete.")
         return
 
-    print(f"Found {len(all_workflows)} workflow(s). Deleting ...")
+    print(f"Found {len(all_workflows)} workflow(s) in {N8N_URL}. This cannot be undone.")
+    if input('Type "delete" to delete them all: ').strip() != "delete":
+        print("Nothing was deleted.")
+        return
 
     deleted = 0
     for wf in all_workflows:

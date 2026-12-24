@@ -86,7 +86,7 @@ class TestLambdaHandler(unittest.TestCase):
         self.bedrock.converse.side_effect = Exception('Throttled')
         r = lambda_handler(_event({'loan_id': 'L1'}), None)
         self.assertEqual(r['statusCode'], 500)
-        self.assertIn('Throttled', json.loads(r['body'])['error'])
+        self.assertNotIn('Throttled', r['body'])
 
     def test_prompt_not_loaded_returns_500(self):
         with patch.dict(handler._PROMPTS, {}, clear=True):
@@ -104,6 +104,30 @@ class TestLambdaHandler(unittest.TestCase):
         self.assertEqual(body['reason_code'], 'SALARY_DELAY')
         self.assertEqual(body['s3_url'], '')
         self.assertEqual(body['transcript'], 'my salary is late')
+
+    def test_twilio_login_only_goes_to_twilio_recordings(self):
+        good = 'https://api.twilio.com/2010-04-01/Accounts/AC' + '0' * 32 + '/Recordings/RE' + '1' * 32
+        env = {'TWILIO_ACCOUNT_SID': 'sid', 'TWILIO_AUTH_TOKEN': 'token'}
+        with patch.dict(os.environ, env), patch.object(handler, 'S3_BUCKET', 'b'), \
+             patch.object(handler, '_s3'), patch.object(handler, '_twilio') as twilio:
+            twilio.open.return_value.__enter__.return_value.read.return_value = b'audio'
+            for bad in ('https://evil.test/x', 'file:///etc/passwd', 'https://api.twilio.com@evil.test/x',
+                        'http://169.254.169.254/latest', good + '/../../x', good.replace('https', 'http'), 7):
+                self.assertIsNone(handler._upload_recording_to_s3(bad, 'L1'), bad)
+            twilio.open.assert_not_called()
+            self.assertTrue(handler._upload_recording_to_s3(good, 'L1'))
+            twilio.open.assert_called_once()
+
+    def test_redirect_drops_the_twilio_login(self):
+        req = handler.urllib.request.Request('https://api.twilio.com/x', headers={'Authorization': 'Basic x'})
+        follow = lambda url: handler._DropLoginOnRedirect().redirect_request(req, None, 302, '', {}, url)
+        self.assertFalse(follow('https://media.example/x').has_header('Authorization'))
+        self.assertIsNone(follow('http://media.example/x'))
+
+    def test_loan_id_cannot_leave_its_folder(self):
+        for bad in ('../x', 'a/b', 7, ''):
+            self.assertEqual(lambda_handler(_event({'loan_id': bad}), None)['statusCode'], 400)
+        self.assertEqual(lambda_handler({'body': '[]'}, None)['statusCode'], 400)
 
     def test_voice_analysis_fallback_is_unknown(self):
         self.bedrock.converse.return_value = _converse_reply('garbled')
