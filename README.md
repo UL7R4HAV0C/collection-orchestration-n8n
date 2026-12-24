@@ -178,3 +178,9 @@ Found a security problem? Please contact the maintainer before posting the detai
 - Every bounce follows the same path. Return codes are recorded but do not change the route.
 - There is no Do Not Disturb register check and no limit on contacts per week. Real collections need both.
 - Twilio's WhatsApp sandbox only reaches people who joined it.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
