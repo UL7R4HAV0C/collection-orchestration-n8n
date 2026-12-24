@@ -81,7 +81,7 @@ export function confidence(value: string | number | null | undefined): string | 
   return Number.isNaN(number) ? readable(String(value)) : `${Math.round(number * 100)}%`
 }
 
-/** +91 90000 00000 -> +91 90000 00000 */
+/** +919000000000 -> +91 90000 00000 */
 export function phone(value: string | null | undefined): string {
   if (!value) return 'No number on record'
   const match = /^(\+91)(\d{5})(\d{5})$/.exec(value)
