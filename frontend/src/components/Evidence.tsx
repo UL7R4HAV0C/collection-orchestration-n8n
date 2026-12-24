@@ -38,7 +38,7 @@ export function WhyItFailed({ c }: { c: CaseFull }) {
           ['Confidence', c.reason_code && confidence(c.voice_reason_confidence)],
           ['Bank return code', c.nach_return_code && readable(c.nach_return_code)],
           ['Bounced', c.bounce_date && dayTime(c.bounce_date)],
-          ['Calls not answered', c.voice_call_attempts || null],
+          ['Calls placed', c.voice_call_attempts || null],
         ]}
       />
     </section>

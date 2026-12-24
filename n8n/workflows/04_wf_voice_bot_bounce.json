@@ -1097,7 +1097,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH upd AS (UPDATE case_state SET reason_code = $2, voice_call_summary = $3, voice_recording_s3_url = $4, voice_reason_confidence = $5, voice_reason_explanation = $6, case_status = 'REASON_DISCOVERED', updated_at = now() WHERE id = (SELECT id FROM case_state WHERE loan_id = $1 ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1) AND case_status = 'BOUNCED' RETURNING id, loan_id, reason_code, customer_name, customer_phone, COALESCE(customer_whatsapp, customer_phone) AS whatsapp_to, emi_amount), ev AS (INSERT INTO case_events (loan_id, kind, detail, ok) SELECT loan_id, 'call', 'Customer explained the problem on the call (' || reason_code || ')', true FROM upd) SELECT * FROM upd",
+        "query": "WITH upd AS (UPDATE case_state SET reason_code = $2, voice_call_summary = $3, voice_recording_s3_url = $4, voice_reason_confidence = $5, voice_reason_explanation = $6, case_status = 'REASON_DISCOVERED', updated_at = now() WHERE id = (SELECT id FROM case_state WHERE loan_id = $1 ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1) AND case_status = 'BOUNCED' RETURNING id, loan_id, reason_code, customer_name, customer_phone, COALESCE(customer_whatsapp, customer_phone) AS whatsapp_to, emi_amount), ev AS (INSERT INTO case_events (loan_id, kind, detail, ok) SELECT loan_id, 'call', 'Customer explained the problem on the call: ' || replace(lower(reason_code), '_', ' '), true FROM upd) SELECT * FROM upd",
         "options": {
           "queryReplacement": "={{ [$json.loan_id, $json.reason_code, $json.transcript, $json.s3_url, $json.confidence, $json.explanation] }}"
         }
