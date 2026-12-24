@@ -8,9 +8,11 @@ When a monthly auto-debit (NACH) bounces, somebody has to find out why, collect 
 bounce -> payment link -> voice call -> bank screenshot -> approved field visit -> cash -> new mandate -> next debit clears
 ```
 
-![Collections dashboard demo](docs/demo.gif)
+![Collections Orchestration demo](docs/demo/collections-demo.gif)
 
-*20-second tour of the dashboard. It is a demo that runs on one computer: the customers, loans and phone numbers are made up.*
+*23-second demo. [Download the full-quality mp4](https://github.com/UL7R4HAV0C/collection-orchestration-n8n/raw/main/docs/demo/collections-demo.mp4) (with music). Music: "Happy Beats / Business Moves vol. 10" by Sascha Ende, [ende.app](https://ende.app), licensed CC BY 4.0.*
+
+The project is a demo that runs on one computer. The customers, loans and phone numbers in it are made up.
 
 ---
 
@@ -112,6 +114,8 @@ PRE_DUE -> BOUNCED -> REASON_DISCOVERED -> OCR_CONFIRMED -> FIELD_PENDING -> FIE
 
 Every case is a train on one line. Yellow is used for one thing only: a person has to act here.
 
+![A tour of the dashboard](docs/demo/dashboard-tour.gif)
+
 | Page | What it shows |
 |---|---|
 | Cases | The line with all open cases, the ones that need a person on top, then a searchable list |
@@ -183,4 +187,4 @@ Found a security problem? Please contact the maintainer before posting the detai
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE). The music in the demo video is not covered by it: it is licensed CC BY 4.0, as credited above.
