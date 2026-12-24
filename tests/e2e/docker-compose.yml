@@ -1,0 +1,92 @@
+# Isolated end-to-end stack. Started by run.sh, never by hand (run.sh writes build/).
+#
+#   internal network (no route to the internet): postgres, n8n, fake
+#   edge network: only gate and fake, to publish two localhost ports for the tests
+#
+# n8n reaches every provider through the fake: Docker's DNS gives the provider host names
+# (api.twilio.com ...) to the fake container, which answers with a test certificate that n8n
+# trusts through NODE_EXTRA_CA_CERTS.
+name: collections-e2e
+
+networks:
+  internal:
+    internal: true
+  edge: {}
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: collections-e2e-postgres
+    command: postgres -c timezone=Asia/Kolkata -c fsync=off
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: n8n
+      TZ: Asia/Kolkata
+      PGTZ: Asia/Kolkata
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ../../postgres/init:/docker-entrypoint-initdb.d:ro
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d n8n"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  n8n:
+    image: n8nio/n8n:2.20.6
+    container_name: collections-e2e-n8n
+    entrypoint: ["tini", "--", "/bin/sh", "/e2e/n8n-boot.sh"]
+    env_file:
+      - path: build/n8n.env
+        format: raw   # the owner password hash contains $ signs
+    volumes:
+      - ./n8n-boot.sh:/e2e/n8n-boot.sh:ro
+      - ./build/seed:/seed:ro
+      - ./build/certs:/certs:ro
+    networks: [internal]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  fake:
+    image: python:3.13-slim
+    container_name: collections-e2e-fake
+    command: ["python", "-u", "/fake/server.py"]
+    environment:
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
+      SARVAM_API_KEY: ${SARVAM_API_KEY}
+    volumes:
+      - ./fake:/fake:ro
+      - ./build/certs:/certs:ro
+    ports:
+      - "127.0.0.1:${E2E_FAKE_PORT}:8080"
+    networks:
+      internal:
+        aliases:
+          - api.twilio.com
+          - api.razorpay.com
+          - api.sarvam.ai
+          - ai-gateway.e2e.test
+          - s3.ap-south-1.amazonaws.com
+          - e2e-bucket.s3.ap-south-1.amazonaws.com
+          - s3.amazonaws.com
+          - e2e-bucket.s3.amazonaws.com
+          - rekognition.ap-south-1.amazonaws.com
+      edge: {}
+
+  gate:
+    image: python:3.13-slim
+    container_name: collections-e2e-gate
+    command: ["python", "-u", "/fake/gate.py", "5678", "n8n", "5678"]
+    volumes:
+      - ./fake:/fake:ro
+    ports:
+      - "127.0.0.1:${E2E_N8N_PORT}:5678"
+    networks: [internal, edge]
+    depends_on: [n8n]

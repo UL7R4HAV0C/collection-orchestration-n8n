@@ -1,0 +1,6 @@
+# generated per run: certificates, keys, fake secrets, copied workflows
+build/
+__pycache__/
+.pytest_cache/
+*.pem
+*.key
