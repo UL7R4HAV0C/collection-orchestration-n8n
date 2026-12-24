@@ -1,4 +1,5 @@
 {
+  "id": "WSV7VFPXBoCq1xOG",
   "name": "wf_field_collection",
   "nodes": [
     {
@@ -23,7 +24,10 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id, loan_id, customer_name, customer_phone, customer_whatsapp, emi_amount, field_agent_name, field_slot_time, reason_code, ocr_classification FROM case_state WHERE loan_id = '{{ $json.loan_id }}' LIMIT 1"
+        "query": "SELECT c.id, c.loan_id, c.customer_name, c.customer_phone, c.customer_whatsapp, c.emi_amount, c.field_agent_name, c.field_slot_time, c.reason_code, COALESCE(NULLIF(to_jsonb(fa)->>'phone', ''), NULLIF($2::text, '')) AS agent_phone FROM case_state c LEFT JOIN field_agents fa ON fa.name = c.field_agent_name WHERE c.id = (SELECT id FROM case_state WHERE loan_id = $1 ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1) AND c.case_status = 'FIELD_DISPATCHED'",
+        "options": {
+          "queryReplacement": "={{ [ $json.loan_id, $env.FIELD_AGENT_PHONE || '' ] }}"
+        }
       },
       "credentials": {
         "postgres": {
@@ -80,8 +84,59 @@
               "name": "field_agent_name",
               "value": "={{ $json.field_agent_name }}",
               "type": "string"
+            },
+            {
+              "id": "7",
+              "name": "agent_phone",
+              "value": "={{ $json.agent_phone || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "8",
+              "name": "reason",
+              "value": "={{ $json.reason_code || 'EMI bounce' }}",
+              "type": "string"
+            },
+            {
+              "id": "9",
+              "name": "case_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
             }
           ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a7b8c9d0-0007-0007-0007-000000000030",
+      "name": "Agent Phone Set?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        940,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "a7b8c9d0-0007-0007-0007-000000000030-a",
+              "leftValue": "={{ $json.agent_phone }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
         },
         "options": {}
       }
@@ -91,94 +146,39 @@
       "name": "WhatsApp to Field Agent",
       "type": "n8n-nodes-base.twilio",
       "typeVersion": 1,
-      "position": [940, 300],
-      "parameters": {
-        "operation": "send",
-        "from": "=whatsapp:{{ $env.TWILIO_PHONE_NUMBER }}",
-        "to": "=whatsapp:REPLACE_WITH_FIELD_AGENT_PHONE",
-        "message": "=Dispatch: {{ $json.customer_name }}, collect ₹{{ $json.emi_amount }}. Phone: {{ $json.customer_phone }}. Reason: account seized. Loan: {{ $json.loan_id }}"
-      },
-      "credentials": {
-        "twilioApi": {
-          "id": "2",
-          "name": "Collections Twilio"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "id": "gap4-code-001",
-      "name": "Create Dispatch Payment Link",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "continueOnFail": true,
-      "position": [1170, 300],
-      "parameters": {
-        "jsCode": "const https = require('https');\nconst data = $('Build Dispatch Brief').item.json;\nconst keyId = $env.RAZORPAY_KEY_ID;\nconst keySecret = $env.RAZORPAY_KEY_SECRET;\n\nif (!keyId || !keySecret) {\n  return [{ json: { short_url: null, loan_id: data.loan_id, customer_name: data.customer_name, emi_amount: data.emi_amount, customer_whatsapp: data.customer_whatsapp, field_agent_name: data.field_agent_name } }];\n}\n\nconst payload = JSON.stringify({\n  amount: Math.round(parseFloat(data.emi_amount) * 100),\n  currency: 'INR',\n  reference_id: data.loan_id + '-dispatch-' + Date.now(),\n  description: 'EMI payment — ' + data.loan_id,\n  notify: { sms: false },\n  reminder_enable: false\n});\nconst auth = 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64');\n\nconst result = await new Promise((resolve, reject) => {\n  const req = https.request({\n    hostname: 'api.razorpay.com',\n    path: '/v1/payment_links/',\n    method: 'POST',\n    headers: {\n      'Content-Type': 'application/json',\n      'Authorization': auth,\n      'Content-Length': Buffer.byteLength(payload)\n    }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => {\n      try { resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) }); }\n      catch(e) { resolve({ status: res.statusCode, body: {} }); }\n    });\n  });\n  req.on('error', reject);\n  req.end(payload);\n});\n\nconst link = (result.status === 200 && result.body.short_url) ? result.body.short_url : null;\nreturn [{ json: { short_url: link, loan_id: data.loan_id, customer_name: data.customer_name, emi_amount: data.emi_amount, customer_whatsapp: data.customer_whatsapp, field_agent_name: data.field_agent_name } }];"
-      }
-    },
-    {
-      "id": "gap4-wa-001",
-      "name": "Send Customer Dispatch WhatsApp",
-      "type": "n8n-nodes-base.twilio",
-      "typeVersion": 1,
-      "position": [1400, 300],
-      "parameters": {
-        "operation": "send",
-        "from": "=whatsapp:{{ $env.TWILIO_PHONE_NUMBER }}",
-        "to": "=whatsapp:{{ $json.customer_whatsapp }}",
-        "message": "=Our agent {{ $json.field_agent_name }} is on the way to collect your EMI of ₹{{ $json.emi_amount }}. You can also pay online before they arrive: {{ $json.short_url || 'link unavailable' }} — Collections Team"
-      },
-      "credentials": {
-        "twilioApi": {
-          "id": "2",
-          "name": "Collections Twilio"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "id": "a7b8c9d0-0007-0007-0007-000000000006",
-      "name": "Generate Receipt",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
       "position": [
-        1630,
-        300
+        1170,
+        200
       ],
       "parameters": {
-        "mode": "manual",
-        "assignments": {
-          "assignments": [
-            {
-              "id": "1",
-              "name": "receipt_number",
-              "value": "FLD-20847",
-              "type": "string"
-            },
-            {
-              "id": "2",
-              "name": "loan_id",
-              "value": "={{ $json.loan_id }}",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
-      }
+        "operation": "send",
+        "from": "=whatsapp:{{ String($env.TWILIO_WHATSAPP_NUMBER || '').replace(/^whatsapp:/, '') }}",
+        "to": "=whatsapp:{{ String($json.agent_phone).replace(/^whatsapp:/, '') }}",
+        "message": "=Dispatch: {{ $json.customer_name }}, collect Rs {{ $json.emi_amount }}. Phone: {{ $json.customer_phone }}. Reason: {{ $json.reason }}. Loan: {{ $json.loan_id }}"
+      },
+      "credentials": {
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
+      },
+      "onError": "continueRegularOutput"
     },
     {
-      "id": "a7b8c9d0-0007-0007-0007-000000000007",
-      "name": "Mark COLLECTED",
+      "id": "a7b8c9d0-0007-0007-0007-000000000031",
+      "name": "Log Agent Message",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1860,
-        300
+        1400,
+        200
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET field_status = 'COLLECTED', case_status = 'COLLECTED', field_collected_at = now(), field_receipt_number = '{{ $json.receipt_number }}', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
+        "query": "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, $2, $3, $4::boolean)",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Dispatch Brief').first().json.loan_id, 'whatsapp', $json.sid ? 'Dispatch details sent to the field agent on WhatsApp' : 'Dispatch details could not be sent to the field agent', !!$json.sid ] }}"
+        }
       },
       "credentials": {
         "postgres": {
@@ -188,19 +188,56 @@
       }
     },
     {
-      "id": "a7b8c9d0-0007-0007-0007-000000000008",
-      "name": "Send WhatsApp Receipt",
+      "id": "a7b8c9d0-0007-0007-0007-000000000032",
+      "name": "Log Agent Skipped",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1400,
+        420
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, $2, $3, $4::boolean)",
+        "options": {
+          "queryReplacement": "={{ [ $('Build Dispatch Brief').first().json.loan_id, 'whatsapp', 'Dispatch details not sent because the field agent has no phone number', false ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "gap4-code-001",
+      "name": "Create Dispatch Payment Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "position": [
+        1630,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const data = $('Build Dispatch Brief').first().json;\nconst keyId = $env.RAZORPAY_KEY_ID;\nconst keySecret = $env.RAZORPAY_KEY_SECRET;\nconst out = (url) => [{ json: { short_url: url, loan_id: data.loan_id, customer_name: data.customer_name, emi_amount: data.emi_amount, customer_whatsapp: data.customer_whatsapp, field_agent_name: data.field_agent_name } }];\nif (!keyId || !keySecret) return out(null);\ntry {\n  const res = await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://api.razorpay.com/v1/payment_links/',\n    auth: { username: keyId, password: keySecret },\n    headers: { 'Content-Type': 'application/json' },\n    body: {\n      amount: Math.round(parseFloat(data.emi_amount) * 100),\n      currency: 'INR',\n      reference_id: String(data.case_id).slice(0, 8) + '-dispatch-' + Date.now(),   // Razorpay allows 40 characters at most; loan_id and case_id are in notes\n      description: 'EMI payment - ' + data.loan_id,\n      notes: { loan_id: data.loan_id, case_id: data.case_id },\n      notify: { sms: false },\n      reminder_enable: false\n    },\n    json: true\n  });\n  return out(res && res.short_url ? res.short_url : null);\n} catch (e) {\n  return out(null);\n}"
+      }
+    },
+    {
+      "id": "gap4-wa-001",
+      "name": "Send Customer Dispatch WhatsApp",
       "type": "n8n-nodes-base.twilio",
       "typeVersion": 1,
       "position": [
-        2090,
+        1860,
         300
       ],
       "parameters": {
         "operation": "send",
-        "from": "=whatsapp:{{ $env.TWILIO_PHONE_NUMBER }}",
-        "to": "=whatsapp:{{ $('Get Case for Collection').item.json.customer_whatsapp }}",
-        "message": "=Payment of ₹{{ $('Get Case for Collection').item.json.emi_amount }} received by our representative {{ $('Get Case for Collection').item.json.field_agent_name }}. Receipt no: #{{ $('Generate Receipt').item.json.receipt_number }}. Thank you, {{ $('Get Case for Collection').item.json.customer_name }}."
+        "from": "=whatsapp:{{ String($env.TWILIO_WHATSAPP_NUMBER || '').replace(/^whatsapp:/, '') }}",
+        "to": "=whatsapp:{{ String($json.customer_whatsapp || '').replace(/^whatsapp:/, '') }}",
+        "message": "=Our agent {{ $json.field_agent_name }} is on the way to collect your EMI of Rs {{ $json.emi_amount }}.{{ $json.short_url ? ' You can also pay online before they arrive: ' + $json.short_url : '' }} - Collections Team"
       },
       "credentials": {
         "twilioApi": {
@@ -211,13 +248,248 @@
       "onError": "continueRegularOutput"
     },
     {
+      "id": "a7b8c9d0-0007-0007-0007-000000000033",
+      "name": "Log Customer Dispatch Message",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2090,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, 'payment_link', $2, $3::boolean), ($1, 'whatsapp', $4, $5::boolean)",
+        "options": {
+          "queryReplacement": "={{ [ $('Create Dispatch Payment Link').first().json.loan_id, $('Create Dispatch Payment Link').first().json.short_url ? 'Payment link created for the field visit' : 'Payment link could not be created for the field visit', !!$('Create Dispatch Payment Link').first().json.short_url, $json.sid ? 'Field visit notice sent to the customer on WhatsApp' : 'Field visit notice could not be sent to the customer', !!$json.sid ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0007-0007-0007-000000000020",
+      "name": "Field Collected Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        250,
+        760
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "field-collected",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "f5891043-ca1b-59e1-92a2-5203c04044fe"
+    },
+    {
+      "id": "a7b8c9d0-0007-0007-0007-000000000040",
+      "name": "Internal Key Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        480,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "a7b8c9d0-0007-0007-0007-000000000040-a",
+              "leftValue": "={{ $env.INTERNAL_WEBHOOK_KEY || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "a7b8c9d0-0007-0007-0007-000000000040-b",
+              "leftValue": "={{ $json.headers['x-internal-key'] || '' }}",
+              "rightValue": "={{ $env.INTERNAL_WEBHOOK_KEY || '' }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a7b8c9d0-0007-0007-0007-000000000041",
+      "name": "Reject Collection",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        960
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\": false, \"error\": \"invalid key\"}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "a7b8c9d0-0007-0007-0007-000000000007",
+      "name": "Mark COLLECTED",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        710,
+        760
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH upd AS (UPDATE case_state SET field_status = 'COLLECTED', case_status = 'COLLECTED', field_collected_at = now(), field_receipt_number = 'FLD-' || to_char(now(), 'YYMMDD') || '-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)), updated_at = now() WHERE id = (SELECT id FROM case_state WHERE loan_id = $1 ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1) AND case_status = 'FIELD_DISPATCHED' RETURNING loan_id, customer_name, customer_whatsapp, emi_amount, field_agent_name, field_receipt_number), ev AS (INSERT INTO case_events (loan_id, kind, detail, ok) SELECT loan_id, 'field', 'Cash collected by the field agent', true FROM upd) SELECT * FROM upd",
+        "options": {
+          "queryReplacement": "={{ [ $('Field Collected Webhook').first().json.body.loan_id ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
+      "id": "a7b8c9d0-0007-0007-0007-000000000042",
+      "name": "Collected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        940,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "a7b8c9d0-0007-0007-0007-000000000042-a",
+              "leftValue": "={{ $json.loan_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a7b8c9d0-0007-0007-0007-000000000043",
+      "name": "Answer Collected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1170,
+        700
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, loan_id: $json.loan_id, receipt_number: $json.field_receipt_number }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "a7b8c9d0-0007-0007-0007-000000000044",
+      "name": "Answer Not Dispatched",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1170,
+        900
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\": false, \"error\": \"case is not waiting for collection\"}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    },
+    {
+      "id": "a7b8c9d0-0007-0007-0007-000000000008",
+      "name": "Send WhatsApp Receipt",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        700
+      ],
+      "parameters": {
+        "operation": "send",
+        "from": "=whatsapp:{{ String($env.TWILIO_WHATSAPP_NUMBER || '').replace(/^whatsapp:/, '') }}",
+        "to": "=whatsapp:{{ String($('Mark COLLECTED').first().json.customer_whatsapp || '').replace(/^whatsapp:/, '') }}",
+        "message": "=Payment of Rs {{ $('Mark COLLECTED').first().json.emi_amount }} received by our representative {{ $('Mark COLLECTED').first().json.field_agent_name }}. Receipt no: #{{ $('Mark COLLECTED').first().json.field_receipt_number }}. Thank you, {{ $('Mark COLLECTED').first().json.customer_name }}."
+      },
+      "credentials": {
+        "twilioApi": {
+          "id": "2",
+          "name": "Collections Twilio"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "a7b8c9d0-0007-0007-0007-000000000045",
+      "name": "Log Receipt Message",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1630,
+        700
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, $2, $3, $4::boolean)",
+        "options": {
+          "queryReplacement": "={{ [ $('Mark COLLECTED').first().json.loan_id, 'whatsapp', $json.sid ? 'Receipt sent to the customer on WhatsApp' : 'Receipt could not be sent to the customer', !!$json.sid ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      }
+    },
+    {
       "id": "a7b8c9d0-0007-0007-0007-000000000009",
       "name": "Trigger Case Analysis",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        2320,
-        300
+        1860,
+        700
       ],
       "parameters": {
         "source": "database",
@@ -232,47 +504,11 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "loan_id": "={{ $('Get Case for Collection').item.json.loan_id }}"
+            "loan_id": "={{ $('Mark COLLECTED').first().json.loan_id }}"
           }
         }
       },
       "onError": "continueRegularOutput"
-    },
-    {
-      "id": "a1b2c3d4-0007-0007-0007-000000000020",
-      "name": "Field Collected Webhook",
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
-      "position": [
-        250,
-        500
-      ],
-      "parameters": {
-        "httpMethod": "GET",
-        "path": "field-collected",
-        "responseMode": "lastNode",
-        "options": {}
-      }
-    },
-    {
-      "id": "a1b2c3d4-0007-0007-0007-000000000021",
-      "name": "Get Case for Collection",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.5,
-      "position": [
-        480,
-        500
-      ],
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "SELECT loan_id, customer_name, customer_whatsapp, emi_amount, field_agent_name FROM case_state WHERE loan_id = '{{ $json.query.loan_id }}' LIMIT 1"
-      },
-      "credentials": {
-        "postgres": {
-          "id": "HuJHUSK5cdfNHU87",
-          "name": "Collections Postgres"
-        }
-      }
     }
   ],
   "connections": {
@@ -302,7 +538,25 @@
       "main": [
         [
           {
+            "node": "Agent Phone Set?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Phone Set?": {
+      "main": [
+        [
+          {
             "node": "WhatsApp to Field Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Agent Skipped",
             "type": "main",
             "index": 0
           }
@@ -310,6 +564,28 @@
       ]
     },
     "WhatsApp to Field Agent": {
+      "main": [
+        [
+          {
+            "node": "Log Agent Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Agent Message": {
+      "main": [
+        [
+          {
+            "node": "Create Dispatch Payment Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Agent Skipped": {
       "main": [
         [
           {
@@ -331,7 +607,29 @@
         ]
       ]
     },
-    "Generate Receipt": {
+    "Send Customer Dispatch WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Log Customer Dispatch Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Field Collected Webhook": {
+      "main": [
+        [
+          {
+            "node": "Internal Key Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Internal Key Valid?": {
       "main": [
         [
           {
@@ -339,10 +637,46 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Reject Collection",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
     "Mark COLLECTED": {
+      "main": [
+        [
+          {
+            "node": "Collected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collected?": {
+      "main": [
+        [
+          {
+            "node": "Answer Collected",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer Not Dispatched",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Collected": {
       "main": [
         [
           {
@@ -357,29 +691,18 @@
       "main": [
         [
           {
+            "node": "Log Receipt Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Receipt Message": {
+      "main": [
+        [
+          {
             "node": "Trigger Case Analysis",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Field Collected Webhook": {
-      "main": [
-        [
-          {
-            "node": "Get Case for Collection",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Get Case for Collection": {
-      "main": [
-        [
-          {
-            "node": "Generate Receipt",
             "type": "main",
             "index": 0
           }

@@ -1,4 +1,5 @@
 {
+  "id": "xJf05VTfVZGqEw52",
   "name": "wf_tele_rehab",
   "nodes": [
     {
@@ -23,7 +24,10 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT loan_id, customer_name, customer_phone, emi_amount, ai_resolution_path, ai_case_summary FROM case_state WHERE loan_id = '{{ $json.loan_id }}' LIMIT 1"
+        "query": "SELECT loan_id, customer_name, emi_amount, ai_resolution_path, ai_case_summary FROM case_state WHERE id = (SELECT id FROM case_state WHERE loan_id = $1 ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1)",
+        "options": {
+          "queryReplacement": "={{ [$json.loan_id] }}"
+        }
       },
       "credentials": {
         "postgres": {
@@ -34,18 +38,65 @@
     },
     {
       "id": "c9d0e1f2-0009-0009-0009-000000000003",
-      "name": "Send Brief to Tele Team",
-      "type": "n8n-nodes-base.twilio",
-      "typeVersion": 1,
+      "name": "Build Tele Brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         710,
         300
       ],
       "parameters": {
+        "jsCode": "// The brief goes to the tele-caller only. No number configured means no message, never the customer.\nconst c = $input.first().json;\nconst t = $('Called by wf_case_analysis').first().json;\nconst to = String($env.TELE_CALLER_PHONE || '').trim();\nconst brief = String(t.tele_brief || c.ai_case_summary || 'No brief available.').slice(0, 600);\nconst base = String($env.DASHBOARD_URL || 'http://localhost:5173').replace(/\\/+$/, '');\nreturn [{ json: {\n  loan_id: c.loan_id,\n  to: to,\n  has_number: to !== '',\n  message: '[TELE TASK] Case ' + c.loan_id + ' - ' + c.customer_name + '. Action: NACH re-registration on a new account. Brief: ' + brief + ' SLA: 48 hrs. Record the new mandate here: ' + base + '/cases/' + encodeURIComponent(c.loan_id)\n} }];"
+      }
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000004",
+      "name": "Has Tele Number?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.has_number }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000003",
+      "name": "Send Brief to Tele Team",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1170,
+        220
+      ],
+      "parameters": {
         "operation": "send",
         "from": "={{ $env.TWILIO_PHONE_NUMBER }}",
-        "to": "{{ $vars.SUPERVISOR_PHONE }}",
-        "message": "=[TELE TASK] Case {{ $json.loan_id }} — {{ $json.customer_name }}. Action: NACH Re-registration on alternate account. Brief: {{ $json.ai_case_summary }}. Customer: {{ $json.customer_phone }}. SLA: 48hrs. Submit mandate: {{ $vars.WEBHOOK_URL }}/webhook/emandate-submitted?loan_id={{ .loan_id }}&bank=ICICI&account_last4=4721&mandate_type=E-mandate"
+        "to": "={{ $json.to }}",
+        "message": "={{ $json.message }}"
       },
       "credentials": {
         "twilioApi": {
@@ -56,17 +107,209 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "c9d0e1f2-0009-0009-0009-000000000005",
+      "id": "c9d0e1f2-0009-0009-0009-000000000006",
+      "name": "Log Brief Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1400,
+        220
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, $2, $3, $4::boolean)",
+        "options": {
+          "queryReplacement": "={{ [$('Build Tele Brief').first().json.loan_id, 'sms', $json.sid ? 'Mandate brief sent to the tele-caller by SMS' : 'Mandate brief could not be sent to the tele-caller', !!$json.sid] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000007",
+      "name": "Log Brief Skipped",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1170,
+        400
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, $2, $3, $4::boolean)",
+        "options": {
+          "queryReplacement": "={{ [$json.loan_id, 'sms', 'Mandate brief not sent because no tele-caller number is configured', false] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000008",
+      "name": "Emandate Submitted Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        250,
+        720
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "emandate-submitted",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "981a67a4-7a7d-5a40-958a-9ade755cf150"
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000009",
+      "name": "Check Key",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        720
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $env.INTERNAL_WEBHOOK_KEY || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.headers['x-internal-key'] || '' }}",
+              "rightValue": "={{ $env.INTERNAL_WEBHOOK_KEY }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000010",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        710,
+        840
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"unauthorized\"}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000011",
+      "name": "Validate Mandate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        710,
+        640
+      ],
+      "parameters": {
+        "jsCode": "// Values are kept exactly as sent; only missing or malformed ones are refused.\nconst b = $input.first().json.body || {};\nconst str = x => (x === undefined || x === null) ? null : String(x);\nconst loan_id = str(b.loan_id), bank = str(b.bank), last4 = str(b.account_last4);\nconst mandate_type = str(b.mandate_type), tele_caller = str(b.tele_caller);\nlet error = '';\nif (!loan_id || loan_id.length > 64) error = 'loan_id is required';\nelse if (!bank || bank.trim() === '' || bank.length > 100) error = 'bank is required';\nelse if (!/^[0-9]{4}$/.test(last4 || '')) error = 'account_last4 must be 4 digits';\nelse if ((mandate_type && mandate_type.length > 100) || (tele_caller && tele_caller.length > 100)) error = 'mandate_type or tele_caller is too long';\nreturn [{ json: { valid: error === '', error, loan_id, bank, account_last4: last4, mandate_type, tele_caller } }];"
+      }
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000012",
+      "name": "Mandate Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        640
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000013",
+      "name": "Respond 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        940,
+        800
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: $json.error }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000014",
       "name": "Write New NACH Details",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
         1170,
-        300
+        640
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET tele_caller_name = '{{ $json.query.tele_caller || 'Anjali' }}', new_nach_bank = '{{ $json.query.bank || 'ICICI' }}', new_nach_account_last4 = '{{ $json.query.account_last4 || '4721' }}', new_nach_mandate_type = 'E-mandate (net banking)', new_nach_status = 'SUBMITTED', case_status = 'NACH_REREGISTERED', updated_at = now() WHERE loan_id = '{{ $json.query.loan_id }}'"
+        "query": "UPDATE case_state SET new_nach_bank = $2::text, new_nach_account_last4 = $3::text, new_nach_mandate_type = COALESCE($4::text, new_nach_mandate_type), tele_caller_name = COALESCE($5::text, tele_caller_name), new_nach_status = 'SUBMITTED', case_status = 'NACH_REREGISTERED', current_phase = 4, next_cycle_due_date = (CASE WHEN next_cycle_nach_result = 'FAILED' AND next_cycle_due_date IS NOT NULL THEN next_cycle_due_date ELSE COALESCE(emi_due_date, CURRENT_DATE) END + interval '1 month')::date, next_cycle_nach_result = 'PENDING', updated_at = now() WHERE id = (SELECT id FROM case_state WHERE loan_id = $1 ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1) AND case_status = 'REHAB_ALLOCATED' RETURNING loan_id, next_cycle_due_date::text AS next_cycle_due_date",
+        "options": {
+          "queryReplacement": "={{ [$json.loan_id, $json.bank, $json.account_last4, $json.mandate_type, $json.tele_caller] }}"
+        }
       },
       "credentials": {
         "postgres": {
@@ -76,11 +319,89 @@
       }
     },
     {
-      "id": "c9d0e1f2-0009-0009-0009-000000000030",
+      "id": "c9d0e1f2-0009-0009-0009-000000000015",
+      "name": "Mandate Saved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1400,
+        640
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.loan_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000016",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1630,
+        560
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, loan_id: $json.loan_id, next_cycle_due_date: $json.next_cycle_due_date }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000017",
+      "name": "Log Mandate Saved",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1860,
+        560
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, $2, $3, $4::boolean)",
+        "options": {
+          "queryReplacement": "={{ [$('Validate Mandate').first().json.loan_id, 'mandate', 'New mandate saved (' + $('Validate Mandate').first().json.bank + ', account ending ' + $('Validate Mandate').first().json.account_last4 + ') and the next EMI date was set', true] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "c9d0e1f2-0009-0009-0009-000000000018",
       "name": "Trigger Next Cycle Monitor",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1400, 300],
+      "position": [
+        2090,
+        560
+      ],
       "parameters": {
         "source": "database",
         "workflowId": {
@@ -94,28 +415,28 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "loan_id": "={{ $('Emandate Submitted Webhook').item.json.query.loan_id }}"
+            "loan_id": "={{ $('Validate Mandate').first().json.loan_id }}"
           },
-          "schema": [
-            {"key": "loan_id", "type": "string", "required": true}
-          ]
+          "matchingColumns": [],
+          "schema": []
         }
       }
     },
     {
-      "id": "c9d0e1f2-0009-0009-0009-000000000020",
-      "name": "Emandate Submitted Webhook",
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
+      "id": "c9d0e1f2-0009-0009-0009-000000000019",
+      "name": "Respond 409",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
       "position": [
-        250,
-        500
+        1630,
+        740
       ],
       "parameters": {
-        "httpMethod": "GET",
-        "path": "emandate-submitted",
-        "responseMode": "lastNode",
-        "options": {}
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"case is not waiting for a mandate\"}",
+        "options": {
+          "responseCode": 409
+        }
       }
     }
   ],
@@ -135,15 +456,94 @@
       "main": [
         [
           {
-            "node": "Send Brief to Tele Team",
+            "node": "Build Tele Brief",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Send Brief to Tele Team": {},
+    "Build Tele Brief": {
+      "main": [
+        [
+          {
+            "node": "Has Tele Number?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Brief to Tele Team": {
+      "main": [
+        [
+          {
+            "node": "Log Brief Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Tele Number?": {
+      "main": [
+        [
+          {
+            "node": "Send Brief to Tele Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Brief Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Emandate Submitted Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Key": {
+      "main": [
+        [
+          {
+            "node": "Validate Mandate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Mandate": {
+      "main": [
+        [
+          {
+            "node": "Mandate Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mandate Valid?": {
       "main": [
         [
           {
@@ -151,10 +551,57 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Respond 400",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
     "Write New NACH Details": {
+      "main": [
+        [
+          {
+            "node": "Mandate Saved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mandate Saved?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 409",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 200": {
+      "main": [
+        [
+          {
+            "node": "Log Mandate Saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Mandate Saved": {
       "main": [
         [
           {

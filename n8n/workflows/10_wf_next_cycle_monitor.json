@@ -1,4 +1,5 @@
 {
+  "id": "QDUqOkYiXaQ8FWAB",
   "name": "wf_next_cycle_monitor",
   "nodes": [
     {
@@ -13,35 +14,150 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "nach-success",
-        "responseMode": "lastNode",
+        "responseMode": "responseNode",
         "options": {}
-      }
+      },
+      "webhookId": "1f08cc9a-59e7-5c17-838b-04aa1f77cc91"
     },
     {
       "id": "d0e1f2a3-0010-0010-0010-000000000002",
-      "name": "Parse NACH Success",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "name": "Check Key (nach-success)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
       "position": [
         480,
         200
       ],
       "parameters": {
-        "jsCode": "const raw = $input.first().json;\nconst data = raw.body || raw;\nreturn [{\n  json: {\n    loan_id: data.loan_id,\n    success: data.status === 'SUCCESS' || data.status === 'PROCESSED',\n    amount: data.amount,\n    account_last4: data.account_last4,\n    processed_at: data.processed_at || new Date().toISOString()\n  }\n}];"
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $env.INTERNAL_WEBHOOK_KEY || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.headers['x-internal-key'] || '' }}",
+              "rightValue": "={{ $env.INTERNAL_WEBHOOK_KEY }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       }
     },
     {
       "id": "d0e1f2a3-0010-0010-0010-000000000003",
-      "name": "Close Case",
+      "name": "Respond 401 (nach-success)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        710,
+        320
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"unauthorized\"}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000004",
+      "name": "Parse NACH Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        710,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst loan_id = typeof b.loan_id === 'string' ? b.loan_id.trim() : '';\nconst status = typeof b.status === 'string' ? b.status.trim().toUpperCase() : '';\nlet error = '';\nif (!loan_id || loan_id.length > 64) error = 'loan_id is required';\nelse if (!status || status.length > 40) error = 'status is required';\nreturn [{ json: { valid: error === '', error, loan_id, status, success: status === 'SUCCESS' } }];"
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000005",
+      "name": "Result Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000006",
+      "name": "Respond 400 (nach-success)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        940,
+        280
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: $json.error }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000007",
+      "name": "Apply Debit Result",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        710,
-        200
+        1170,
+        120
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET next_cycle_nach_result = 'SUCCESS', case_status = 'CLOSED', case_closed_at = now(), risk_priority = 'NORMAL', delinquency_flag = false, updated_at = now() WHERE loan_id = '{{ $json.loan_id }}' AND case_status IN ('NEXT_CYCLE', 'NACH_REREGISTERED')"
+        "query": "UPDATE case_state SET next_cycle_nach_result = CASE WHEN $2::boolean THEN 'SUCCESS' ELSE 'FAILED' END, case_status = CASE WHEN $2::boolean THEN 'CLOSED' ELSE 'REHAB_ALLOCATED' END, current_phase = CASE WHEN $2::boolean THEN 5 ELSE 4 END, case_closed_at = CASE WHEN $2::boolean THEN now() ELSE case_closed_at END, risk_priority = CASE WHEN $2::boolean THEN 'NORMAL' ELSE risk_priority END, delinquency_flag = CASE WHEN $2::boolean THEN false ELSE delinquency_flag END, updated_at = now() WHERE id = (SELECT id FROM case_state WHERE loan_id = $1 ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1) AND case_status IN ('NEXT_CYCLE', 'NACH_REREGISTERED') RETURNING loan_id, case_status",
+        "options": {
+          "queryReplacement": "={{ [$json.loan_id, $json.success] }}"
+        }
       },
       "credentials": {
         "postgres": {
@@ -51,16 +167,328 @@
       }
     },
     {
+      "id": "d0e1f2a3-0010-0010-0010-000000000008",
+      "name": "Case Changed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1400,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.loan_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000009",
+      "name": "Respond 200 (nach-success)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1630,
+        40
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, loan_id: $json.loan_id, case_status: $json.case_status }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000010",
+      "name": "Log Debit Event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1860,
+        40
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, $2, $3, $4::boolean)",
+        "options": {
+          "queryReplacement": "={{ [$('Parse NACH Result').first().json.loan_id, 'debit', $('Parse NACH Result').first().json.success ? 'Next EMI debit succeeded and the case was closed' : 'Next EMI debit failed and the case went back to rehab', $('Parse NACH Result').first().json.success] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000011",
+      "name": "Respond 409 (nach-success)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1630,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"case is not waiting for a debit result\"}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    },
+    {
       "id": "gap7-webhook-001",
       "name": "Manual NACH Check Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 380],
+      "position": [
+        250,
+        560
+      ],
       "parameters": {
         "httpMethod": "POST",
         "path": "trigger-next-cycle",
-        "responseMode": "lastNode",
+        "responseMode": "responseNode",
         "options": {}
+      },
+      "webhookId": "784c6b04-5d0b-5b02-8eee-32ba96ce44be"
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000013",
+      "name": "Check Key (trigger-next-cycle)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $env.INTERNAL_WEBHOOK_KEY || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.headers['x-internal-key'] || '' }}",
+              "rightValue": "={{ $env.INTERNAL_WEBHOOK_KEY }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000014",
+      "name": "Respond 401 (trigger-next-cycle)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        710,
+        680
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"unauthorized\"}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000015",
+      "name": "Validate Loan ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        710,
+        480
+      ],
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst loan_id = typeof b.loan_id === 'string' ? b.loan_id.trim() : '';\nconst valid = loan_id !== '' && loan_id.length <= 64;\nreturn [{ json: { valid, loan_id } }];"
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000016",
+      "name": "Loan ID Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000017",
+      "name": "Respond 400 (trigger-next-cycle)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        940,
+        640
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"loan_id is required\"}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000018",
+      "name": "Get Case for Manual Reminder",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1170,
+        480
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id AS case_id, loan_id, customer_name, customer_whatsapp, emi_amount, new_nach_bank, new_nach_account_last4 FROM case_state WHERE id = (SELECT id FROM case_state WHERE loan_id = $1 ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1) AND case_status = 'NEXT_CYCLE'",
+        "options": {
+          "queryReplacement": "={{ [$json.loan_id] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000019",
+      "name": "Case Waiting?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1400,
+        480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.loan_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000020",
+      "name": "Respond 200 (trigger-next-cycle)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1630,
+        400
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":true,\"queued\":true}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000021",
+      "name": "Respond 409 (trigger-next-cycle)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1630,
+        560
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"case is not waiting for its next debit\"}",
+        "options": {
+          "responseCode": 409
+        }
       }
     },
     {
@@ -70,7 +498,7 @@
       "typeVersion": 1.2,
       "position": [
         250,
-        500
+        900
       ],
       "parameters": {
         "rule": {
@@ -84,17 +512,17 @@
       }
     },
     {
-      "id": "d0e1f2a3-0010-0010-0010-000000000005",
+      "id": "d0e1f2a3-0010-0010-0010-000000000023",
       "name": "Get Next Cycle Cases",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
         480,
-        500
+        900
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT c.loan_id, c.customer_name, c.customer_whatsapp, c.emi_amount, c.new_nach_bank, c.new_nach_account_last4, l.emi_due_date as next_due_date FROM case_state c JOIN loan_accounts l ON l.loan_id = c.loan_id WHERE c.case_status = 'NEXT_CYCLE' AND l.emi_due_date - CURRENT_DATE = 1"
+        "query": "SELECT c.id AS case_id, c.loan_id, c.customer_name, c.customer_whatsapp, c.emi_amount, c.new_nach_bank, c.new_nach_account_last4 FROM case_state c WHERE c.case_status = 'NEXT_CYCLE' AND c.next_cycle_due_date = CURRENT_DATE + 1 AND c.id = (SELECT s.id FROM case_state s WHERE s.loan_id = c.loan_id ORDER BY s.emi_due_date DESC NULLS LAST, s.created_at DESC LIMIT 1)"
       },
       "credentials": {
         "postgres": {
@@ -104,16 +532,63 @@
       }
     },
     {
-      "id": "d0e1f2a3-0010-0010-0010-000000000006",
+      "id": "d0e1f2a3-0010-0010-0010-000000000024",
       "name": "Create Fallback Payment Link",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        710,
-        500
+        1900,
+        700
       ],
       "parameters": {
-        "jsCode": "const https = require('https');\nconst c = $('Get Next Cycle Cases').first().json;\nconst keyId = $env.RAZORPAY_KEY_ID;\nconst keySecret = $env.RAZORPAY_KEY_SECRET;\n\nif (!keyId || !keySecret) throw new Error('RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET not set');\n\nconst payload = JSON.stringify({\n  amount: Math.round((c.emi_amount || 0) * 100),\n  currency: 'INR',\n  reference_id: c.loan_id + '-nc-' + Date.now(),\n  description: 'Next cycle EMI — ' + c.loan_id,\n  notify: { sms: false },\n  reminder_enable: false\n});\nconst auth = 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64');\n\nconst result = await new Promise((resolve, reject) => {\n  const req = https.request({\n    hostname: 'api.razorpay.com',\n    path: '/v1/payment_links/',\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json', 'Authorization': auth, 'Content-Length': Buffer.byteLength(payload) }\n  }, (res) => {\n    const chunks = [];\n    res.on('data', c => chunks.push(c));\n    res.on('end', () => { try { resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString()) }); } catch(e) { resolve({ status: res.statusCode, body: {} }); } });\n  });\n  req.on('error', reject);\n  req.end(payload);\n});\n\nif (result.status !== 200 || !result.body.short_url) {\n  throw new Error('Razorpay ' + result.status + ': ' + (result.body.error && result.body.error.description || 'no short_url'));\n}\n\nreturn [{ json: { short_url: result.body.short_url } }];"
+        "jsCode": "// One Razorpay link per case. A failed link never stops the reminder; the message just leaves the link out.\nconst keyId = $env.RAZORPAY_KEY_ID;\nconst keySecret = $env.RAZORPAY_KEY_SECRET;\nconst out = [];\nlet i = 0;\nfor (const item of $input.all()) {\n  const c = item.json;\n  let short_url = '';\n  let link_error = '';\n  try {\n    if (!keyId || !keySecret) throw new Error('Razorpay keys are not set');\n    const res = await this.helpers.httpRequest({\n      method: 'POST',\n      url: 'https://api.razorpay.com/v1/payment_links/',\n      auth: { username: keyId, password: keySecret },\n      json: true,\n      body: {\n        amount: Math.round(Number(c.emi_amount || 0) * 100),\n        currency: 'INR',\n        reference_id: String(c.case_id).slice(0, 8) + '-nc-' + Date.now(),   // Razorpay allows 40 characters at most\n        description: 'Next cycle EMI - ' + c.loan_id,\n        notes: { loan_id: c.loan_id, case_id: c.case_id, purpose: 'next_debit' },\n        notify: { sms: false, email: false },\n        reminder_enable: false\n      }\n    });\n    short_url = (res && res.short_url) || '';\n    if (!short_url) link_error = 'no link returned';\n  } catch (e) {\n    link_error = String((e && e.message) || e).slice(0, 200);\n  }\n  out.push({ json: { ...c, short_url, link_error }, pairedItem: { item: i } });\n  i++;\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000025",
+      "name": "Build Reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2130,
+        700
+      ],
+      "parameters": {
+        "jsCode": "// WhatsApp goes to the customer of each case, from TWILIO_WHATSAPP_NUMBER. Missing number: skip, never guess.\nconst clean = v => String(v || '').replace(/^whatsapp:/, '').trim();\nconst from = clean($env.TWILIO_WHATSAPP_NUMBER);\nreturn $input.all().map((item, i) => {\n  const c = item.json;\n  const to = clean(c.customer_whatsapp);\n  const link = c.short_url ? ' Need to pay manually? ' + c.short_url : '';\n  const message = 'Hi ' + c.customer_name + ', your EMI of ₹' + c.emi_amount + ' will be auto-debited tomorrow from your '\n    + (c.new_nach_bank || 'new') + ' account (ending ' + (c.new_nach_account_last4 || '----') + ').' + link + ' - Collections Team';\n  return { json: { loan_id: c.loan_id, can_send: from !== '' && to !== '', wa_from: 'whatsapp:' + from, wa_to: 'whatsapp:' + to, message }, pairedItem: { item: i } };\n});"
+      }
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000026",
+      "name": "Can Send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2360,
+        700
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.can_send }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       }
     },
     {
@@ -122,21 +597,70 @@
       "type": "n8n-nodes-base.twilio",
       "typeVersion": 1,
       "position": [
-        940,
-        500
+        2590,
+        620
       ],
       "parameters": {
         "operation": "send",
-        "from": "=whatsapp:{{ $env.TWILIO_PHONE_NUMBER }}",
-        "to": "=whatsapp:{{ $('Get Next Cycle Cases').first().json.customer_whatsapp }}",
-        "message": "=Hi {{ $('Get Next Cycle Cases').first().json.customer_name }}, your EMI of ₹{{ $('Get Next Cycle Cases').first().json.emi_amount }} will be auto-debited tomorrow from your {{ $('Get Next Cycle Cases').first().json.new_nach_bank }} account (****{{ $('Get Next Cycle Cases').first().json.new_nach_account_last4 }}). Need to pay manually? {{ $json.short_url }} — Collections Team"
+        "from": "={{ $json.wa_from }}",
+        "to": "={{ $json.wa_to }}",
+        "message": "={{ $json.message }}"
       },
       "credentials": {
         "twilioApi": {
           "id": "2",
           "name": "Collections Twilio"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000028",
+      "name": "Log Reminder Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2820,
+        620
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, $2, $3, $4::boolean)",
+        "options": {
+          "queryReplacement": "={{ [$('Build Reminder').item.json.loan_id, 'whatsapp', $json.sid ? 'Next EMI reminder sent on WhatsApp' : 'Next EMI reminder could not be sent on WhatsApp', !!$json.sid] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d0e1f2a3-0010-0010-0010-000000000029",
+      "name": "Log Reminder Skipped",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2590,
+        800
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, $2, $3, $4::boolean)",
+        "options": {
+          "queryReplacement": "={{ [$json.loan_id, 'whatsapp', 'Next EMI reminder not sent because the customer WhatsApp number or TWILIO_WHATSAPP_NUMBER is missing', false] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "Collections Postgres"
+        }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "id": "d0e1f2a3-0010-0010-0010-000000000099",
@@ -145,26 +669,29 @@
       "typeVersion": 1,
       "position": [
         250,
-        700
+        1160
       ],
       "parameters": {}
     },
     {
-      "id": "d0e1f2a3-0010-0010-0010-000000000098",
+      "id": "d0e1f2a3-0010-0010-0010-000000000031",
       "name": "Set NEXT CYCLE",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
         480,
-        700
+        1160
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET case_status = 'NEXT_CYCLE', updated_at = now() WHERE loan_id = '{{ $json.loan_id }}'"
+        "query": "UPDATE case_state SET case_status = 'NEXT_CYCLE', current_phase = 5, updated_at = now() WHERE id = (SELECT id FROM case_state WHERE loan_id = $1 ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1) AND case_status = 'NACH_REREGISTERED' RETURNING loan_id",
+        "options": {
+          "queryReplacement": "={{ [$json.loan_id] }}"
+        }
       },
       "credentials": {
         "postgres": {
-          "id": "HuJHUSK5cdfNHU87",
+          "id": "1",
           "name": "Collections Postgres"
         }
       }
@@ -175,18 +702,94 @@
       "main": [
         [
           {
-            "node": "Parse NACH Success",
+            "node": "Check Key (nach-success)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Parse NACH Success": {
+    "Check Key (nach-success)": {
       "main": [
         [
           {
-            "node": "Close Case",
+            "node": "Parse NACH Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401 (nach-success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse NACH Result": {
+      "main": [
+        [
+          {
+            "node": "Result Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result Valid?": {
+      "main": [
+        [
+          {
+            "node": "Apply Debit Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 (nach-success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Debit Result": {
+      "main": [
+        [
+          {
+            "node": "Case Changed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Case Changed?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 (nach-success)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 409 (nach-success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 200 (nach-success)": {
+      "main": [
+        [
+          {
+            "node": "Log Debit Event",
             "type": "main",
             "index": 0
           }
@@ -194,7 +797,91 @@
       ]
     },
     "Manual NACH Check Trigger": {
-      "main": [[{"node": "Get Next Cycle Cases", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Check Key (trigger-next-cycle)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Key (trigger-next-cycle)": {
+      "main": [
+        [
+          {
+            "node": "Validate Loan ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401 (trigger-next-cycle)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Loan ID": {
+      "main": [
+        [
+          {
+            "node": "Loan ID Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loan ID Valid?": {
+      "main": [
+        [
+          {
+            "node": "Get Case for Manual Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 (trigger-next-cycle)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Case for Manual Reminder": {
+      "main": [
+        [
+          {
+            "node": "Case Waiting?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Case Waiting?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 (trigger-next-cycle)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 409 (trigger-next-cycle)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Daily Next Cycle Check": {
       "main": [
@@ -218,11 +905,62 @@
         ]
       ]
     },
+    "Respond 200 (trigger-next-cycle)": {
+      "main": [
+        [
+          {
+            "node": "Create Fallback Payment Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Create Fallback Payment Link": {
       "main": [
         [
           {
+            "node": "Build Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reminder": {
+      "main": [
+        [
+          {
+            "node": "Can Send?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Send?": {
+      "main": [
+        [
+          {
             "node": "Send Next Cycle WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Reminder Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Next Cycle WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Log Reminder Sent",
             "type": "main",
             "index": 0
           }

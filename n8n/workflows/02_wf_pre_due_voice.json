@@ -1,4 +1,5 @@
 {
+  "id": "nlP0Oo8pYSH7gK5z",
   "name": "wf_pre_due_voice",
   "nodes": [
     {
@@ -6,7 +7,10 @@
       "name": "Daily T-5 Check",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [250, 200],
+      "position": [
+        250,
+        200
+      ],
       "parameters": {
         "rule": {
           "interval": [
@@ -23,10 +27,13 @@
       "name": "Get T-5 Loans",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [480, 200],
+      "position": [
+        480,
+        200
+      ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT c.id as case_id, c.loan_id, c.customer_name, c.customer_phone, c.emi_amount, c.emi_due_date FROM case_state c JOIN loan_accounts l ON l.loan_id = c.loan_id AND l.emi_due_date = c.emi_due_date WHERE l.emi_due_date - CURRENT_DATE = 5 AND c.case_status = 'PRE_DUE'"
+        "query": "SELECT c.id AS case_id, c.loan_id, c.customer_name, c.customer_phone, c.emi_amount, c.emi_due_date FROM case_state c JOIN loan_accounts l ON l.loan_id = c.loan_id AND l.emi_due_date = c.emi_due_date WHERE l.emi_due_date - CURRENT_DATE = 5 AND c.case_status = 'PRE_DUE' AND c.id = (SELECT id FROM case_state WHERE loan_id = c.loan_id ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1)"
       },
       "credentials": {
         "postgres": {
@@ -40,7 +47,10 @@
       "name": "Place Pre-Due Call",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [710, 200],
+      "position": [
+        710,
+        200
+      ],
       "parameters": {
         "method": "POST",
         "url": "=https://api.twilio.com/2010-04-01/Accounts/{{ $env.TWILIO_ACCOUNT_SID }}/Calls.json",
@@ -50,12 +60,18 @@
         "contentType": "form-urlencoded",
         "bodyParameters": {
           "parameters": [
-            { "name": "To", "value": "={{ $json.customer_phone }}" },
-            { "name": "From", "value": "={{ $env.TWILIO_PHONE_NUMBER }}" },
-            { "name": "Url", "value": "={{ {{ $vars.WEBHOOK_URL }} }}/webhook/twiml/pre-due" },
-            { "name": "Record", "value": "true" },
-            { "name": "RecordingStatusCallback", "value": "={{ {{ $vars.WEBHOOK_URL }} }}/webhook/voice-outcome" },
-            { "name": "RecordingStatusCallbackMethod", "value": "POST" }
+            {
+              "name": "To",
+              "value": "={{ $json.customer_phone }}"
+            },
+            {
+              "name": "From",
+              "value": "={{ $env.TWILIO_PHONE_NUMBER }}"
+            },
+            {
+              "name": "Url",
+              "value": "={{ String($env.WEBHOOK_URL).replace(/\\/+$/, '') }}/webhook/twiml/pre-due"
+            }
           ]
         },
         "options": {}
@@ -65,17 +81,24 @@
           "id": "2",
           "name": "Collections Twilio"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "id": "b2c3d4e5-0002-0002-0002-000000000004",
       "name": "Log Call Initiated",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [940, 200],
+      "position": [
+        940,
+        200
+      ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE case_state SET voice_call_summary = 'Pre-due confirmation call initiated', updated_at = now() WHERE loan_id = '{{ $('Get T-5 Loans').item.json.loan_id }}'"
+        "query": "WITH upd AS (UPDATE case_state SET voice_call_summary = 'Pre-due confirmation call initiated', updated_at = now() WHERE id = (SELECT id FROM case_state WHERE loan_id = $1 ORDER BY emi_due_date DESC NULLS LAST, created_at DESC LIMIT 1) AND case_status = 'PRE_DUE' AND $2::boolean RETURNING loan_id) INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, 'call', $3, $2::boolean)",
+        "options": {
+          "queryReplacement": "={{ [ $('Get T-5 Loans').item.json.loan_id, !!$json.sid, $json.sid ? 'Pre-due reminder call placed' : 'Pre-due reminder call could not be placed' ] }}"
+        }
       },
       "credentials": {
         "postgres": {
@@ -89,11 +112,62 @@
       "name": "TwiML Pre-Due Script",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [250, 500],
+      "position": [
+        250,
+        520
+      ],
       "parameters": {
         "httpMethod": "POST",
         "path": "twiml/pre-due",
-        "responseMode": "responseNode"
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "90096fd6-7de0-5205-a506-86b4a912ff03"
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000010",
+      "name": "Verify Pre-Due Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst j = $input.first().json;\nconst token = String($env.TWILIO_AUTH_TOKEN || '');\nconst base = String($env.WEBHOOK_URL || '').replace(/\\/+$/, '');\nconst q = j.query || {};\nconst keys = Object.keys(q);\nconst qs = keys.length ? '?' + keys.map(k => encodeURIComponent(k) + '=' + encodeURIComponent(q[k])).join('&') : '';\nconst url = base + '/webhook/twiml/pre-due' + qs;\nconst body = j.body || {};\nconst data = Object.keys(body).sort().reduce((s, k) => s + k + body[k], url);\nconst expected = Buffer.from(crypto.createHmac('sha1', token).update(data, 'utf8').digest('base64'));\nconst given = Buffer.from(String((j.headers || {})['x-twilio-signature'] || ''));\nconst ok = token !== '' && base !== '' && given.length === expected.length && crypto.timingSafeEqual(given, expected);\nreturn [{ json: { ...j, sig_ok: ok } }];"
+      }
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000011",
+      "name": "Pre-Due Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        710,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "b2c3d4e5-0002-0002-0002-000000000011-a",
+              "leftValue": "={{ $json.sig_ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       }
     },
     {
@@ -101,10 +175,13 @@
       "name": "Return TwiML",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [480, 500],
+      "position": [
+        1160,
+        480
+      ],
       "parameters": {
         "respondWith": "text",
-        "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say voice=\"alice\" language=\"en-IN\">Hi, this is a call from the Collections Team about your upcoming E M I. Can you confirm you are aware of the payment due?</Say><Record maxLength=\"20\" playBeep=\"false\" /><Say voice=\"alice\" language=\"en-IN\">Thank you. Have a good day.</Say></Response>",
+        "responseBody": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say voice=\"alice\" language=\"en-IN\">Hi, this is a call from the Collections Team about your upcoming E M I. Please keep enough balance in your account for the payment. Thank you. Have a good day.</Say><Hangup/></Response>",
         "options": {
           "responseCode": 200,
           "responseHeaders": {
@@ -117,20 +194,267 @@
           }
         }
       }
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000012",
+      "name": "Reject Pre-Due Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        930,
+        620
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\": false, \"error\": \"invalid signature\"}",
+        "options": {
+          "responseCode": 403
+        }
+      }
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000020",
+      "name": "TwiML Mandate Help",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        250,
+        820
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "twiml/mandate-help",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "466e9816-2725-52fd-a812-1514a7caabb3"
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000021",
+      "name": "Verify Mandate Help Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        820
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst j = $input.first().json;\nconst token = String($env.TWILIO_AUTH_TOKEN || '');\nconst base = String($env.WEBHOOK_URL || '').replace(/\\/+$/, '');\nconst q = j.query || {};\nconst keys = Object.keys(q);\nconst qs = keys.length ? '?' + keys.map(k => encodeURIComponent(k) + '=' + encodeURIComponent(q[k])).join('&') : '';\nconst url = base + '/webhook/twiml/mandate-help' + qs;\nconst body = j.body || {};\nconst data = Object.keys(body).sort().reduce((s, k) => s + k + body[k], url);\nconst expected = Buffer.from(crypto.createHmac('sha1', token).update(data, 'utf8').digest('base64'));\nconst given = Buffer.from(String((j.headers || {})['x-twilio-signature'] || ''));\nconst ok = token !== '' && base !== '' && given.length === expected.length && crypto.timingSafeEqual(given, expected);\nreturn [{ json: { ...j, sig_ok: ok } }];"
+      }
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000022",
+      "name": "Mandate Help Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        710,
+        820
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "b2c3d4e5-0002-0002-0002-000000000022-a",
+              "leftValue": "={{ $json.sig_ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000023",
+      "name": "Build Mandate Help TwiML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        930,
+        780
+      ],
+      "parameters": {
+        "jsCode": "const phone = String($env.TELE_CALLER_PHONE || '').replace(/[^0-9+]/g, '');\nconst head = '<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>';\nlet twiml;\nif (phone) {\n  twiml = head + '<Say voice=\"alice\" language=\"en-IN\">Connecting you to our team.</Say><Dial>' + phone + '</Dial></Response>';\n} else {\n  twiml = head + '<Say voice=\"alice\" language=\"en-IN\">Our team is not available right now. We will call you back shortly. Thank you.</Say><Hangup/></Response>';\n}\nreturn [{ json: { twiml } }];"
+      }
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000024",
+      "name": "Return Mandate Help TwiML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1160,
+        780
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.twiml }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/xml"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "b2c3d4e5-0002-0002-0002-000000000025",
+      "name": "Reject Mandate Help Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        930,
+        900
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\": false, \"error\": \"invalid signature\"}",
+        "options": {
+          "responseCode": 403
+        }
+      }
     }
   ],
   "connections": {
     "Daily T-5 Check": {
-      "main": [[{"node": "Get T-5 Loans", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Get T-5 Loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Get T-5 Loans": {
-      "main": [[{"node": "Place Pre-Due Call", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Place Pre-Due Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Place Pre-Due Call": {
-      "main": [[{"node": "Log Call Initiated", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Log Call Initiated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "TwiML Pre-Due Script": {
-      "main": [[{"node": "Return TwiML", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Verify Pre-Due Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Pre-Due Signature": {
+      "main": [
+        [
+          {
+            "node": "Pre-Due Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pre-Due Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Return TwiML",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Pre-Due Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TwiML Mandate Help": {
+      "main": [
+        [
+          {
+            "node": "Verify Mandate Help Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Mandate Help Signature": {
+      "main": [
+        [
+          {
+            "node": "Mandate Help Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mandate Help Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Build Mandate Help TwiML",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Mandate Help Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Mandate Help TwiML": {
+      "main": [
+        [
+          {
+            "node": "Return Mandate Help TwiML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {

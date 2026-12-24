@@ -49,6 +49,8 @@ Rejected requests answer 401 or 403 and change nothing. A media or recording URL
   `ai_resolution_path = 'MANUAL_REVIEW'` and an honest summary.
 - **09 mandate:** saves the bank, last four digits, mandate type and caller name that were sent, sets
   `next_cycle_due_date` to one month after the EMI date.
+  After a failed debit it moves one month past the date that failed, and `next_cycle_nach_result` goes back
+  to PENDING.
 - **10 next debit:** `{loan_id}` sends that loan's reminder; the daily run uses `next_cycle_due_date`.
   `nach-success` with status SUCCESS closes the case. Any other status records FAILED and returns the case to
   REHAB_ALLOCATED.
