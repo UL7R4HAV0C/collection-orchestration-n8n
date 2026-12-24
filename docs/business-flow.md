@@ -1,8 +1,7 @@
-# Prerequisite — Prem Kumar Collections Flow
+# Business flow: Prem Kumar's case
 
-This document is a detailed reference for `prem-kumar-seized-account.html`. It describes the end-to-end agentic collections workflow that we will later implement in n8n.
-
-Read this before touching the n8n build. Every node we design should trace back to a step, an agent, or a pattern described here.
+The business story behind the workflows, written before they were built, so the tools and agent names are the original plan.
+[workflows.md](workflows.md) describes what was built. [storyboard.html](storyboard.html) tells the same story step by step.
 
 ---
 
@@ -271,7 +270,7 @@ For the n8n build, these are the external systems/data the flow reads from or wr
 
 ## 8. What This Is *Not*
 
-- **Not a finished product.** The HTML is a storyboard / demo. No backend code is attached.
+- **Not a finished product.** The HTML is a storyboard only.
 - **Not the only customer scenario.** Prem's case (account seizure) is one of many possible bounce reasons. Real production flows would branch on reason code.
 - **Not a replacement for legal/regulatory collections rules.** The demo shows the happy path and one failure path. Real systems must handle DND, cooling-off periods, RBI fair-practice rules, etc.
 
@@ -279,12 +278,7 @@ For the n8n build, these are the external systems/data the flow reads from or wr
 
 ## 9. Reference: Open the HTML
 
-```
-prem-kumar-seized-account.html
-```
+Open [storyboard.html](storyboard.html) in a browser.
 
 Navigate with ← / → arrow keys or click the timeline dots. Each step card shows: active agents, patterns, and the concrete event that occurred.
 
----
-
-*Use this document as the ground truth when building the n8n workflows. If the HTML and this document ever disagree, re-read the HTML source — it is the original spec.*

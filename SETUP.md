@@ -40,6 +40,7 @@ Fill in `.env`. Leave `N8N_API_KEY` and `WEBHOOK_URL` for steps 3 and 4. Things 
 - `SUPERVISOR_PHONE`, `TELE_CALLER_PHONE`, `FIELD_AGENT_PHONE`: staff numbers. If one is empty that message is
   skipped and logged. It is never sent to the customer instead.
 - `DASHBOARD_URL`, `PAYMENT_WAIT_SECONDS` (default 60) and `CALL_RETRY_MINUTES` (default 120) have working defaults.
+- `CALLING_HOURS` (default `8-19`): customers are only called between these hours, India time.
 
 **2. Start the containers** (Git Bash or WSL)
 
@@ -47,13 +48,15 @@ Fill in `.env`. Leave `N8N_API_KEY` and `WEBHOOK_URL` for steps 3 and 4. Things 
 docker compose up -d
 ```
 
-n8n is on http://localhost:5679, PostgreSQL on localhost:5433, pgAdmin on http://localhost:5050.
+n8n is on http://localhost:5679, PostgreSQL on localhost:5433.
+pgAdmin is optional: set `PGADMIN_PASSWORD` in `.env`, then `docker compose --profile tools up -d pgadmin` (http://localhost:5050).
 After any change to `docker-compose.yml` or `.env`, run `docker compose up -d` again. `docker compose restart` does not reload them.
 
 A fresh database gets all tables from `postgres/init/`. An **existing** database needs the new tables once:
 
 ```bash
 docker compose exec -T postgres psql -U n8n -d n8n < postgres/migrations/003_case_events_and_agent_phone.sql
+docker compose exec -T postgres psql -U n8n -d n8n < postgres/migrations/004_staff_login.sql
 ```
 
 **3. n8n account and API key**
@@ -77,7 +80,7 @@ It prints two more things to set by hand: the Twilio WhatsApp sandbox inbound UR
 **5. AWS and the case-analysis Lambda** (once; optional if you only use the dashboard with mock AI)
 
 ```bash
-python scripts/setup_aws.py
+S3_BUCKET=<your-bucket-name> python scripts/setup_aws.py
 python scripts/deploy_lambda.py
 ```
 
@@ -97,7 +100,19 @@ python scripts/activate_workflows.py
   it could not create; create that one in the n8n UI (Settings > Credentials) with exactly the same name and run it again.
 - `activate_workflows.py` publishes in dependency order. In n8n 2.x "Publish" is "Activate". It exits 1 and says how many workflows are not active when one is missing or fails.
 
-**7. Demo data** (optional)
+**7. Dashboard login**
+
+```bash
+docker compose exec backend python manage_users.py add <username> --name "<Full Name>" --role admin
+```
+
+It asks for a password (12 characters or more). Other roles: `supervisor`, `tele_caller`, `viewer`. The same script has
+`list`, `password`, `disable` and `enable`. A login lasts 12 hours.
+
+The dashboard listens on this computer only. To open approval links from a phone, set `DASHBOARD_BIND=0.0.0.0` and `DASHBOARD_URL`
+in `.env` and run `docker compose up -d`. Do that only on a network you trust.
+
+**8. Demo data** (optional)
 
 ```bash
 set -a; . ./.env; set +a
@@ -152,7 +167,7 @@ docker compose exec postgres psql -U n8n -d n8n -c "SELECT created_at, kind, ok,
 | `python scripts/setup_aws.py` | S3 bucket, Bedrock access check |
 | `python scripts/deploy_lambda.py` | IAM role, Lambda, API Gateway, prompts (run once) |
 | `python scripts/check_lambda_logs.py` | Recent Lambda logs |
-| `python scripts/delete_all_workflows.py` | Deletes every workflow in n8n |
+| `python scripts/delete_all_workflows.py` | Deletes every workflow in n8n (asks first) |
 | `python -m pytest lambda/case_analysis` | Lambda unit tests (no AWS calls) |
 
 ## What is real and what is stubbed
@@ -174,5 +189,5 @@ docker compose exec postgres psql -U n8n -d n8n -c "SELECT created_at, kind, ok,
 | n8n | http://localhost:5679 |
 | Dashboard | http://localhost:5173 |
 | PostgreSQL | localhost:5433 |
-| pgAdmin | http://localhost:5050 (`admin@collections.local` / `admin`) |
+| pgAdmin (optional) | http://localhost:5050 (`admin@collections.local`, password from `PGADMIN_PASSWORD`) |
 | ngrok inspector | http://localhost:4040 |
