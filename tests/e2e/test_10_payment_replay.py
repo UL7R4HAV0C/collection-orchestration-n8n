@@ -15,6 +15,8 @@ def test_an_old_payment_does_not_settle_the_next_emi():
     link = lib.razorpay_links()[0]
     pay(link)
     lib.wait_status(c, lib.PAID, 30)
+    # The first bounce's payment window must end first: when it does, it looks at the newest EMI and would call about it.
+    assert lib.quiesce(), "the first payment window did not end"
 
     lib.execute("INSERT INTO case_state (loan_id, customer_name, customer_phone, emi_amount, emi_due_date, case_status) "
                 "VALUES (%s, 'Test', %s, 12400, '2026-12-15', 'BOUNCED')" % (lib.lit(c.loan_id), lib.lit(c.phone)))
