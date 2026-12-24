@@ -20,11 +20,12 @@ const base = {
 }
 
 let replies: Record<string, [status: number, body: unknown]>
+const staff = (role: string) => ({ id: 1, username: 'vikram', name: 'Vikram', role })
 let sent: { path: string; body: unknown }[]
 
 beforeEach(() => {
   sent = []
-  replies = { '/api/activity': [200, []] }
+  replies = { '/api/activity': [200, []], '/api/me': [200, staff('admin')] }
   vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = new URL(url, 'http://dashboard').pathname
@@ -81,36 +82,28 @@ it('shows a failed load instead of an empty list', async () => {
   expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
 })
 
-it('asks for a name, says who is contacted, then approves', async () => {
+it('says who is contacted, then approves', async () => {
   replies['/api/cases/LOAN-1/approve-field'] = [200, { success: true }]
   const user = open('/cases/LOAN-1/approve')
   await user.click(await screen.findByRole('button', { name: 'Approve visit' }))
-  expect(await screen.findByText(/Enter your name/)).toBeVisible()
-  expect(screen.queryByRole('alertdialog')).toBeNull()
-
-  await user.type(screen.getByLabelText('Your name'), 'Vikram')
-  await user.click(screen.getByRole('button', { name: 'Approve visit' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog).toHaveTextContent('+91 00000 00001')
   expect(sent).toEqual([])
   await user.click(within(dialog).getByRole('button', { name: 'Approve and send' }))
-  await waitFor(() =>
-    expect(sent).toEqual([{ path: '/api/cases/LOAN-1/approve-field', body: { supervisor: 'Vikram' } }]),
-  )
+  await waitFor(() => expect(sent).toEqual([{ path: '/api/cases/LOAN-1/approve-field', body: {} }]))
 })
 
 it('needs a reason before it holds a visit', async () => {
   replies['/api/cases/LOAN-1/hold-field'] = [200, { success: true }]
   const user = open('/cases/LOAN-1/approve')
-  await user.type(await screen.findByLabelText('Your name'), 'Vikram')
-  await user.click(screen.getByRole('button', { name: 'Hold visit' }))
+  await user.click(await screen.findByRole('button', { name: 'Hold visit' }))
   const dialog = await screen.findByRole('alertdialog')
   await user.click(within(dialog).getByRole('button', { name: 'Hold visit' }))
   expect(await within(dialog).findByText('Write a short reason.')).toBeVisible()
   expect(sent).toEqual([])
   await user.type(within(dialog).getByRole('textbox'), 'Customer travelling')
   await user.click(within(dialog).getByRole('button', { name: 'Hold visit' }))
-  await waitFor(() => expect(sent[0]?.body).toEqual({ supervisor: 'Vikram', reason: 'Customer travelling' }))
+  await waitFor(() => expect(sent[0]?.body).toEqual({ reason: 'Customer travelling' }))
 })
 
 it('only quotes the customer when the text is a transcript', async () => {
@@ -191,4 +184,43 @@ it('never offers an approval for a case that has moved on', async () => {
   open('/cases/LOAN-1/approve', 'COLLECTED')
   expect(await screen.findByText('No visit to approve')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Approve visit' })).toBeNull()
+})
+
+it('asks for a sign-in, then opens the page the link was for', async () => {
+  replies['/api/me'] = [401, { detail: 'Sign in to continue.' }]
+  replies['/api/login'] = [401, { detail: 'The username or password is wrong.' }]
+  const user = open('/cases/LOAN-1/approve')
+  await user.click(await screen.findByRole('button', { name: 'Sign in' }))
+  expect(await screen.findByText('Enter your username.')).toBeVisible()
+  expect(sent).toEqual([])
+  await user.type(screen.getByLabelText('Username'), 'vikram')
+  await user.type(screen.getByLabelText('Password'), 'wrong')
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+  expect(await screen.findByText('The username or password is wrong.')).toBeVisible()
+  replies['/api/login'] = [200, staff('supervisor')]
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+  expect(await screen.findByRole('button', { name: 'Approve visit' })).toBeVisible()
+})
+
+it('returns to the sign-in page when the session ends', async () => {
+  replies['/api/cases'] = [401, { detail: 'Sign in to continue.' }]
+  open('/')
+  expect(await screen.findByLabelText('Password')).toBeVisible()
+})
+
+it('signs out', async () => {
+  replies['/api/logout'] = [200, { success: true }]
+  const user = open('/')
+  expect(await screen.findByText(/Vikram, admin/)).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Sign out' }))
+  expect(await screen.findByLabelText('Password')).toBeVisible()
+  expect(screen.queryByText('Rajan Krishnan')).toBeNull()
+})
+
+it('shows a step but no buttons to a role that may not take it', async () => {
+  replies['/api/me'] = [200, staff('tele_caller')]
+  open('/cases/LOAN-1/approve')
+  expect(await screen.findByText(/This step needs a supervisor/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Approve visit' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Hold visit' })).toBeNull()
 })

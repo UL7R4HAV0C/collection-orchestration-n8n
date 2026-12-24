@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from main import app
 from n8n_client import WorkflowError, _webhook_result
 
-MANDATE = {"new_bank": "Kotak", "account_last4": "9911", "mandate_type": "UPI Autopay", "tele_caller_name": "Priya"}
-HOLD = {"supervisor": "Vikram", "reason": "Customer pays online today"}
+MANDATE = {"new_bank": "Kotak", "account_last4": "9911", "mandate_type": "UPI Autopay"}
+HOLD = {"reason": "Customer pays online today"}
 BAD = "x'; DROP TABLE a; --"
 
 
@@ -33,11 +33,11 @@ class Api:
 @pytest.mark.parametrize("path,status,body,webhook,sent", [
     ("trigger-bounce", "PRE_DUE", {}, "nach-bounce",
      {"loan_id": "LOAN-1", "return_code": "INSUFFICIENT_FUNDS", "amount": 6400.0}),
-    ("approve-field", "FIELD_PENDING", {"supervisor": "Vikram"}, "supervisor-approve",
+    ("approve-field", "FIELD_PENDING", {}, "supervisor-approve",
      {"loan_id": "LOAN-1", "supervisor": "Vikram"}),
     ("record-collection", "FIELD_DISPATCHED", {}, "field-collected", {"loan_id": "LOAN-1"}),
     ("submit-emandate", "REHAB_ALLOCATED", MANDATE, "emandate-submitted",
-     {"loan_id": "LOAN-1", "bank": "Kotak", "account_last4": "9911", "mandate_type": "UPI Autopay", "tele_caller": "Priya"}),
+     {"loan_id": "LOAN-1", "bank": "Kotak", "account_last4": "9911", "mandate_type": "UPI Autopay", "tele_caller": "Vikram"}),
     ("trigger-next-cycle", "NEXT_CYCLE", {}, "trigger-next-cycle", {"loan_id": "LOAN-1"}),
     ("record-debit", "NEXT_CYCLE", {"cleared": True}, "nach-success",
      {"loan_id": "LOAN-1", "status": "SUCCESS", "amount": 6400.0}),
@@ -50,7 +50,7 @@ def test_action_starts_its_workflow(path, status, body, webhook, sent):
     api.workflow.assert_awaited_once_with(webhook, sent)
 
 
-ACTIONS = [("trigger-bounce", {}), ("approve-field", {"supervisor": "V"}), ("hold-field", HOLD),
+ACTIONS = [("trigger-bounce", {}), ("approve-field", {}), ("hold-field", HOLD),
            ("record-collection", {}), ("submit-emandate", MANDATE), ("trigger-next-cycle", {}),
            ("record-debit", {"cleared": True}), ("call-customer", {})]
 
@@ -66,8 +66,7 @@ def test_wrong_status_missing_case_and_unsafe_loan_change_nothing(path, body):
 
 
 @pytest.mark.parametrize("path,status,body", [
-    ("approve-field", "FIELD_PENDING", {"supervisor": BAD}),
-    ("approve-field", "FIELD_PENDING", {}),
+    ("hold-field", "FIELD_PENDING", {}),
     ("trigger-bounce", "PRE_DUE", {"return_code": BAD}),
     ("record-debit", "NEXT_CYCLE", {}),
     *[("submit-emandate", "REHAB_ALLOCATED", {**MANDATE, field: BAD}) for field in MANDATE],
@@ -109,9 +108,23 @@ def test_other_websites_cannot_start_actions(path, body):
     api.workflow.assert_not_awaited()
 
 
-@pytest.mark.parametrize("name,code", [("Maya D'Souza", 200), ("   ", 422), ("' OR 1=1", 422)])
-def test_real_names_are_accepted(name, code):
-    assert Api("FIELD_PENDING").post("approve-field", {"supervisor": name}).status_code == code
+def test_the_name_comes_from_the_login_not_the_request(signed_in):
+    signed_in("supervisor", "Maya D'Souza")
+    api = Api("FIELD_PENDING")
+    assert api.post("approve-field", {"supervisor": "Somebody Else"}).status_code == 200
+    api.workflow.assert_awaited_once_with("supervisor-approve", {"loan_id": "LOAN-1", "supervisor": "Maya D'Souza"})
+
+
+SUPERVISOR_ONLY = {"trigger-bounce", "approve-field", "hold-field", "record-collection"}
+TELE_ONLY = {"submit-emandate", "call-customer"}
+
+
+@pytest.mark.parametrize("path,body", ACTIONS)
+def test_each_role_can_only_do_its_own_job(path, body, signed_in):
+    # COLLECTED refuses every action with 409, so anything but 403 means the role was let through.
+    for role, refused in [("viewer", True), ("supervisor", path in TELE_ONLY), ("tele_caller", path in SUPERVISOR_ONLY), ("admin", False)]:
+        signed_in(role)
+        assert (Api("COLLECTED").post(path, body).status_code == 403) is refused, (role, path)
 
 
 def test_error_status_from_n8n_is_not_success():
@@ -123,7 +136,18 @@ def test_error_status_from_n8n_is_not_success():
     assert _webhook_result(httpx.Response(200, request=req)) == {}
 
 
+@pytest.mark.parametrize("hours,hour,code", [
+    ("", 7, 409), ("", 8, 503), ("", 18, 503), ("", 19, 409), ("0-24", 3, 503), ("9-12", 12, 409), ("nonsense", 20, 409),
+])
+def test_customers_are_not_called_at_night(hours, hour, code, monkeypatch):
+    monkeypatch.setenv("CALLING_HOURS", hours)
+    monkeypatch.delenv("TWILIO_ACCOUNT_SID", raising=False)  # 503 means the hours check let it through
+    with patch("routers.actions._india_hour", return_value=hour):
+        assert Api("REHAB_ALLOCATED").post("call-customer").status_code == code
+
+
 def test_call_uses_the_mandate_script_and_hides_twilio_errors(monkeypatch):
+    monkeypatch.setenv("CALLING_HOURS", "0-24")
     for name, value in {"TWILIO_ACCOUNT_SID": "sid", "TWILIO_AUTH_TOKEN": "t", "TWILIO_PHONE_NUMBER": "+1",
                         "WEBHOOK_URL": "https://x.test/"}.items():
         monkeypatch.setenv(name, value)

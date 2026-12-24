@@ -69,6 +69,39 @@ def test_pre_due_sms_prints_the_date_the_database_holds():
         assert "is due on" in bodies[in_ten.loan_id]
 
 
+CALLING_HOURS_NODE = """
+const [now, hours, code] = process.argv.slice(1);
+Date.now = () => Date.parse(now);
+const $input = { all: () => [{ json: { case_id: 'c1' } }] };
+const out = new Function('$input', '$env', code)($input, { CALLING_HOURS: hours });
+console.log(JSON.stringify(out[0].json));
+"""
+
+
+@pytest.mark.parametrize("now, hours, wait", [
+    ("2026-12-24T02:29:59Z", "", 1),               # 07:59:59 in India
+    ("2026-12-24T02:30:00Z", "", 0),               # 08:00
+    ("2026-12-24T13:29:59Z", "", 0),               # 18:59:59
+    ("2026-12-24T13:30:00Z", "", 13 * 3600),       # 19:00, so 08:00 the next day
+    ("2026-12-24T18:30:00Z", "", 8 * 3600),        # midnight
+    ("2026-12-24T20:00:00Z", "0-24", 0),
+    ("2026-12-24T13:30:00Z", "nonsense", 13 * 3600),
+    ("2026-12-24T13:30:00Z", "19-8", 13 * 3600),
+])
+def test_customers_are_only_called_in_calling_hours(now, hours, wait):
+    code = node(workflow("04"), "Check Calling Hours")["parameters"]["jsCode"]
+    out = subprocess.run(["docker", "exec", lib.N8N_CONTAINER, "node", "-e", CALLING_HOURS_NODE, now, hours, code],
+                         capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == {"case_id": "c1", "call_wait_seconds": wait}
+
+
+def test_every_automatic_call_passes_the_calling_hours_check():
+    into = [src for src, c in workflow("04")["connections"].items()
+            for branch in c["main"] for link in branch or [] if link["node"] == "Reserve Call Attempt"]
+    assert sorted(into) == ["IF Allowed to Call Now?", "Wait for Calling Hours"]
+
+
 def test_mandate_answer_gives_the_next_date_as_plain_text():
     q = node(workflow("09"), "Write New NACH Details")["parameters"]["query"]
     assert "next_cycle_due_date::text AS next_cycle_due_date" in q

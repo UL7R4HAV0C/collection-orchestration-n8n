@@ -46,7 +46,7 @@ It finds out why the payment failed, in the customer's own words and from their 
 
 ## Brand Commitments
 
-The product belongs to Collections Team. No logo file or brand guide exists in the repository.
+The product has no company name: it is a demo. No logo file or brand guide exists in the repository.
 
 ## Evidence on Hand
 

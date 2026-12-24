@@ -37,7 +37,7 @@ PROVIDER_HOSTS = [
 SPEC_ENV = [
     "INTERNAL_WEBHOOK_KEY", "TWILIO_AUTH_TOKEN", "TWILIO_ACCOUNT_SID", "TWILIO_PHONE_NUMBER",
     "TWILIO_WHATSAPP_NUMBER", "SUPERVISOR_PHONE", "TELE_CALLER_PHONE", "DASHBOARD_URL", "WEBHOOK_URL",
-    "CASE_ANALYSIS_API_URL", "PAYMENT_WAIT_SECONDS", "CALL_RETRY_MINUTES",
+    "CASE_ANALYSIS_API_URL", "PAYMENT_WAIT_SECONDS", "CALL_RETRY_MINUTES", "CALLING_HOURS",
     "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "SARVAM_API_KEY",
 ]
 
@@ -87,6 +87,7 @@ def make_vars():
         # short waits for the tests
         "PAYMENT_WAIT_SECONDS": os.environ.get("E2E_PAYMENT_WAIT_SECONDS", "8"),
         "CALL_RETRY_MINUTES": os.environ.get("E2E_CALL_RETRY_MINUTES", "0.1"),
+        "CALLING_HOURS": "0-24",  # the suite runs at any time of day; test_13 checks the real hours
         # localhost high ports for the tests
         "E2E_N8N_PORT": str(free_port()),
         "E2E_FAKE_PORT": str(free_port()),

@@ -83,7 +83,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        710,
+        1400,
         180
       ],
       "parameters": {
@@ -106,7 +106,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        940,
+        1630,
         180
       ],
       "parameters": {
@@ -140,7 +140,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1170,
+        1860,
         180
       ],
       "parameters": {
@@ -198,7 +198,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1400,
+        2090,
         180
       ],
       "parameters": {
@@ -232,7 +232,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1630,
+        2320,
         100
       ],
       "parameters": {
@@ -255,7 +255,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1630,
+        2320,
         260
       ],
       "parameters": {
@@ -278,7 +278,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1860,
+        2550,
         260
       ],
       "parameters": {
@@ -301,7 +301,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2090,
+        2780,
         260
       ],
       "parameters": {
@@ -335,7 +335,7 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        2320,
+        3010,
         200
       ],
       "parameters": {
@@ -1537,6 +1537,69 @@
           "name": "Collections Postgres"
         }
       }
+    },
+    {
+      "id": "6dc3eaa9-682d-55df-ad49-0d8c1f0e9707",
+      "name": "Check Calling Hours",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        710,
+        180
+      ],
+      "parameters": {
+        "jsCode": "// Customers are only called between these hours, India time. CALLING_HOURS is \"from-to\", default 8-19.\nconst m = /^(\\d{1,2})-(\\d{1,2})$/.exec(String($env.CALLING_HOURS || '').trim());\nlet from = 8, to = 19;\nif (m && Number(m[1]) < Number(m[2]) && Number(m[2]) <= 24) { from = Number(m[1]); to = Number(m[2]); }\nconst india = new Date(Date.now() + 330 * 60000);\nconst now = india.getUTCHours() * 3600 + india.getUTCMinutes() * 60 + india.getUTCSeconds();\nlet wait = 0;\nif (now < from * 3600) wait = from * 3600 - now;\nelse if (now >= to * 3600) wait = (24 + from) * 3600 - now;\nreturn $input.all().map((item, i) => ({ json: { ...item.json, call_wait_seconds: wait }, pairedItem: { item: i } }));"
+      }
+    },
+    {
+      "id": "13bc7494-849f-55fd-8d0f-fe7da0aa0606",
+      "name": "IF Allowed to Call Now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "e0a68f11-d534-5ff1-b93d-8192da9f05a9",
+              "leftValue": "={{ $json.call_wait_seconds === 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3c153cdd-7233-5d6a-9a97-fb0e17c520c6",
+      "name": "Wait for Calling Hours",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1170,
+        330
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.call_wait_seconds }}",
+        "unit": "seconds"
+      },
+      "notes": "Reserve Call Attempt checks again that the case is still unpaid."
     }
   ],
   "connections": {
@@ -1560,7 +1623,7 @@
       "main": [
         [
           {
-            "node": "Reserve Call Attempt",
+            "node": "Check Calling Hours",
             "type": "main",
             "index": 0
           }
@@ -1582,7 +1645,7 @@
       "main": [
         [
           {
-            "node": "Reserve Call Attempt",
+            "node": "Check Calling Hours",
             "type": "main",
             "index": 0
           }
@@ -2182,6 +2245,46 @@
         [
           {
             "node": "Log Recording Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Calling Hours": {
+      "main": [
+        [
+          {
+            "node": "IF Allowed to Call Now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Allowed to Call Now?": {
+      "main": [
+        [
+          {
+            "node": "Reserve Call Attempt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for Calling Hours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Calling Hours": {
+      "main": [
+        [
+          {
+            "node": "Reserve Call Attempt",
             "type": "main",
             "index": 0
           }

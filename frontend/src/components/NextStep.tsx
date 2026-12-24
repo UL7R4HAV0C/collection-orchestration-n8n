@@ -1,10 +1,14 @@
 import { ArrowRight } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
+import type { CaseAction } from '../api/queries'
+import { useUser } from '../api/session'
 import type { CaseFull, CaseStatus } from '../domain/case'
 import { day, money, phone } from '../domain/format'
 import { needsPerson, TASKS } from '../domain/journey'
+import { can } from '../domain/roles'
 import { ConfirmAction } from './ConfirmAction'
+import { RoleNote } from './RoleNote'
 import { Select } from './Select'
 
 const RETURN_CODES = [
@@ -26,11 +30,20 @@ const AUTOMATIC: Partial<Record<CaseStatus, [title: string, text: string]>> = {
   COLLECTED: ['Reviewing the case', 'The money is in. The next step is choosing how to repair the mandate.'],
 }
 
+/** The action that decides who may take the step at each status. */
+const STEP_ACTION: Partial<Record<CaseStatus, CaseAction>> = {
+  FIELD_PENDING: 'approve-field',
+  FIELD_DISPATCHED: 'record-collection',
+  REHAB_ALLOCATED: 'submit-emandate',
+  NEXT_CYCLE: 'record-debit',
+}
+
 export function NextStep({ c }: { c: CaseFull }) {
   const status = c.case_status
   const params = { loanId: c.loan_id }
   const [code, setCode] = useState('INSUFFICIENT_FUNDS')
   const [reminded, setReminded] = useState(false)
+  const user = useUser()
 
   if (status === 'CLOSED') {
     return (
@@ -50,10 +63,10 @@ export function NextStep({ c }: { c: CaseFull }) {
           Nothing to do yet
         </h2>
         <p>
-          The EMI of {money(c.emi_amount)} has the due date {day(c.emi_due_date)}. To see what happens when a
-          payment fails, simulate a bounce.
+          The EMI of {money(c.emi_amount)} has the due date {day(c.emi_due_date)}.
+          {can(user, 'trigger-bounce') && ' To see what happens when a payment fails, simulate a bounce.'}
         </p>
-        <div className="stack">
+        <div className="stack" hidden={!can(user, 'trigger-bounce')}>
           <div className="field">
             <label htmlFor="return-code">Return code from the bank</label>
             <Select id="return-code" value={code} options={RETURN_CODES} onChange={setCode} />
@@ -92,6 +105,7 @@ export function NextStep({ c }: { c: CaseFull }) {
     )
   }
 
+  const action = STEP_ACTION[status]
   const held = status === 'FIELD_PENDING' && c.field_status === 'ON_HOLD'
   return (
     <section className="board next">
@@ -195,6 +209,7 @@ export function NextStep({ c }: { c: CaseFull }) {
           </div>
         </>
       )}
+      {action && !can(user, action) && <RoleNote action={action} />}
     </section>
   )
 }

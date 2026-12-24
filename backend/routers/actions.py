@@ -1,18 +1,15 @@
 import os
+import re
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, Field, StringConstraints
 
+from auth import User, allow, from_dashboard
 from db import LATEST_CASE, get_pool
 from n8n_client import WorkflowError, call_workflow
-
-
-def from_dashboard(x_dashboard: Annotated[str | None, Header()] = None) -> None:
-    """Browsers do not let other websites send this header, so a hostile page cannot start calls."""
-    if not x_dashboard:
-        raise HTTPException(403, "Actions can only be started from the dashboard.")
 
 
 router = APIRouter(dependencies=[Depends(from_dashboard)])
@@ -26,12 +23,13 @@ MandateType = Literal[
 ]
 
 
-class ApproveFieldBody(BaseModel):
-    supervisor: SafeText
+# Who may do what. The person's name is taken from the login, never from the request.
+Supervisor = Annotated[User, allow("supervisor")]
+TeleCaller = Annotated[User, allow("tele_caller")]
+Either = Annotated[User, allow("supervisor", "tele_caller")]
 
 
 class HoldFieldBody(BaseModel):
-    supervisor: SafeText
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
 
 
@@ -39,7 +37,6 @@ class SubmitEmandateBody(BaseModel):
     new_bank: SafeText
     account_last4: str = Field(pattern=r"^[0-9]{4}$")
     mandate_type: MandateType
-    tele_caller_name: SafeText
 
 
 class TriggerBounceBody(BaseModel):
@@ -79,7 +76,7 @@ async def _run(path: str, body: dict) -> dict:
 
 
 @router.post("/cases/{loan_id}/trigger-bounce")
-async def trigger_bounce(loan_id: LoanId, body: TriggerBounceBody):
+async def trigger_bounce(loan_id: LoanId, body: TriggerBounceBody, user: Supervisor):
     case = await _case_in(loan_id, "PRE_DUE")
     return await _run("nach-bounce", {
         "loan_id": loan_id,
@@ -89,13 +86,13 @@ async def trigger_bounce(loan_id: LoanId, body: TriggerBounceBody):
 
 
 @router.post("/cases/{loan_id}/approve-field")
-async def approve_field(loan_id: LoanId, body: ApproveFieldBody):
+async def approve_field(loan_id: LoanId, user: Supervisor):
     await _case_in(loan_id, "FIELD_PENDING")
-    return await _run("supervisor-approve", {"loan_id": loan_id, "supervisor": body.supervisor})
+    return await _run("supervisor-approve", {"loan_id": loan_id, "supervisor": user.name})
 
 
 @router.post("/cases/{loan_id}/hold-field")
-async def hold_field(loan_id: LoanId, body: HoldFieldBody):
+async def hold_field(loan_id: LoanId, body: HoldFieldBody, user: Supervisor):
     """Keep the agent back. The case stays FIELD_PENDING and can still be approved later."""
     case = await _case_in(loan_id, "FIELD_PENDING")
     pool = await get_pool()
@@ -110,32 +107,32 @@ async def hold_field(loan_id: LoanId, body: HoldFieldBody):
             raise HTTPException(409, MOVED_ON)
         await conn.execute(
             "INSERT INTO case_events (loan_id, kind, detail, ok) VALUES ($1, 'field', $2, true)",
-            loan_id, f"Visit put on hold by {body.supervisor}: {body.reason}",
+            loan_id, f"Visit put on hold by {user.name}: {body.reason}",
         )
     return {"success": True}
 
 
 @router.post("/cases/{loan_id}/record-collection")
-async def record_collection(loan_id: LoanId):
+async def record_collection(loan_id: LoanId, user: Supervisor):
     """The agent has the cash: issues the receipt, messages the customer, starts case analysis."""
     await _case_in(loan_id, "FIELD_DISPATCHED")
     return await _run("field-collected", {"loan_id": loan_id})
 
 
 @router.post("/cases/{loan_id}/submit-emandate")
-async def submit_emandate(loan_id: LoanId, body: SubmitEmandateBody):
+async def submit_emandate(loan_id: LoanId, body: SubmitEmandateBody, user: TeleCaller):
     await _case_in(loan_id, "REHAB_ALLOCATED")
     return await _run("emandate-submitted", {
         "loan_id": loan_id,
         "bank": body.new_bank,
         "account_last4": body.account_last4,
         "mandate_type": body.mandate_type,
-        "tele_caller": body.tele_caller_name,
+        "tele_caller": user.name,
     })
 
 
 @router.post("/cases/{loan_id}/trigger-next-cycle")
-async def trigger_next_cycle(loan_id: LoanId):
+async def trigger_next_cycle(loan_id: LoanId, user: Either):
     """Send this customer the reminder for the next debit."""
     await _case_in(loan_id, "NEXT_CYCLE")
     return await _run("trigger-next-cycle", {"loan_id": loan_id})
@@ -146,7 +143,7 @@ class RecordDebitBody(BaseModel):
 
 
 @router.post("/cases/{loan_id}/record-debit")
-async def record_debit(loan_id: LoanId, body: RecordDebitBody):
+async def record_debit(loan_id: LoanId, body: RecordDebitBody, user: Either):
     """Cleared closes the case. Failed sends it back for another mandate."""
     case = await _case_in(loan_id, "NEXT_CYCLE", "NACH_REREGISTERED")
     return await _run("nach-success", {
@@ -156,9 +153,27 @@ async def record_debit(loan_id: LoanId, body: RecordDebitBody):
     })
 
 
+INDIA = timezone(timedelta(hours=5, minutes=30))
+
+
+def _india_hour() -> int:
+    return datetime.now(INDIA).hour
+
+
+def _check_calling_hours() -> None:
+    """The same rule as the voice workflow: "from-to" in India time, 8-19 if unset or unreadable."""
+    start, end = 8, 19
+    match = re.fullmatch(r"(\d{1,2})-(\d{1,2})", os.environ.get("CALLING_HOURS", "").strip())
+    if match and int(match[1]) < int(match[2]) <= 24:
+        start, end = int(match[1]), int(match[2])
+    if not start <= _india_hour() < end:
+        raise HTTPException(409, f"Customers can only be called between {start}:00 and {end}:00, India time.")
+
+
 @router.post("/cases/{loan_id}/call-customer")
-async def call_customer(loan_id: LoanId):
+async def call_customer(loan_id: LoanId, user: TeleCaller):
     case = await _case_in(loan_id, "REHAB_ALLOCATED")
+    _check_calling_hours()
     sid, token, sender, public_url = (
         os.environ.get(name, "")
         for name in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_PHONE_NUMBER", "WEBHOOK_URL")

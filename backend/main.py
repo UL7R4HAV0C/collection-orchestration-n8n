@@ -1,8 +1,9 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
+from auth import current_user
 from db import get_pool, close_pool
-from routers import actions, activity, cases, executions
+from routers import actions, activity, cases, executions, session
 
 
 @asynccontextmanager
@@ -15,10 +16,10 @@ async def lifespan(app: FastAPI):
 # There is no CORS setup on purpose: the dashboard reaches this API through its own address.
 app = FastAPI(title="Collections Dashboard API", lifespan=lifespan)
 
-app.include_router(cases.router, prefix="/api")
-app.include_router(activity.router, prefix="/api")
-app.include_router(executions.router, prefix="/api")
-app.include_router(actions.router, prefix="/api")
+app.include_router(session.router, prefix="/api")
+# Everything about customers needs a signed-in person.
+for router in (cases.router, activity.router, executions.router, actions.router):
+    app.include_router(router, prefix="/api", dependencies=[Depends(current_user)])
 
 
 @app.get("/api/health")

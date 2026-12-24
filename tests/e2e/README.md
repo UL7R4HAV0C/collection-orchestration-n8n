@@ -46,7 +46,7 @@ answered). Like Razorpay it answers 400 to a payment link whose `reference_id` i
 
 ## Tests
 
-One module per item of "Done when" in `docs/superpowers/specs/2026-12-23-workflow-repair-design.md`:
+One module per journey:
 `test_01_happy_path.py` ... `test_08_mandate_values.py`; `test_99_recipients.py` (item 9, sorts last on purpose: conftest waits
 for n8n to go quiet after each test and collects every message, and this test matches each message to its recipient: the
 approval request only to the supervisor, the tele-caller brief only to the tele-caller, dispatch details only to the field

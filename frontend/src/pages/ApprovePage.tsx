@@ -1,15 +1,17 @@
 import { CheckCircle } from '@phosphor-icons/react'
 import { getRouteApi } from '@tanstack/react-router'
 import { useState } from 'react'
+import { useUser } from '../api/session'
 import { CaseFrame } from '../components/CaseFrame'
 import { ConfirmAction } from '../components/ConfirmAction'
 import { BankMessage, WhyItFailed } from '../components/Evidence'
 import { Facts } from '../components/Facts'
+import { RoleNote } from '../components/RoleNote'
 import { Problem } from '../components/States'
-import { nameProblem, useStaffName } from '../components/useStaffName'
 import type { CaseFull } from '../domain/case'
 import { dayTime, money, phone } from '../domain/format'
 import { STATUS_LABEL } from '../domain/journey'
+import { can } from '../domain/roles'
 
 const route = getRouteApi('/cases/$loanId/approve')
 
@@ -33,11 +35,9 @@ export function ApprovePage() {
 }
 
 function Decision({ c }: { c: CaseFull }) {
-  const [name, setName] = useStaffName()
+  const user = useUser()
   const [reason, setReason] = useState('')
-  const [checked, setChecked] = useState(false)
   const [reasonChecked, setReasonChecked] = useState(false)
-  const problem = nameProblem(name)
   const reasonProblem = reason.trim().length < 3 ? 'Write a short reason.' : null
 
   if (c.case_status !== 'FIELD_PENDING') {
@@ -61,11 +61,6 @@ function Decision({ c }: { c: CaseFull }) {
   }
 
   const agent = c.field_agent_name ?? 'the agent'
-  const ready = () => {
-    setChecked(true)
-    if (problem) document.getElementById('supervisor')?.focus()
-    return !problem
-  }
 
   return (
     <section className="board stack">
@@ -78,25 +73,15 @@ function Decision({ c }: { c: CaseFull }) {
           ['Planned for', c.field_slot_time && dayTime(c.field_slot_time)],
         ]}
       />
-      <div className="field">
-        <label htmlFor="supervisor">Your name</label>
-        <input
-          id="supervisor"
-          className="input"
-          autoComplete="name"
-          value={name}
-          aria-invalid={checked && !!problem}
-          aria-describedby="supervisor-problem"
-          onChange={(event) => setName(event.target.value)}
-        />
-        <Problem id="supervisor-problem">{checked && problem}</Problem>
-      </div>
+      {can(user, 'approve-field') ? (
+        <p>The record will show {user?.name} as the person who decided.</p>
+      ) : (
+        <RoleNote action="approve-field" />
+      )}
       <div className="actions">
         <ConfirmAction
           loanId={c.loan_id}
           action="approve-field"
-          body={{ supervisor: name.trim() }}
-          onOpen={ready}
           trigger="Approve visit"
           title={`Send ${agent} to ${c.customer_name ?? 'the customer'}?`}
           confirm="Approve and send"
@@ -111,9 +96,8 @@ function Decision({ c }: { c: CaseFull }) {
           <ConfirmAction
             loanId={c.loan_id}
             action="hold-field"
-            body={{ supervisor: name.trim(), reason: reason.trim() }}
+            body={{ reason: reason.trim() }}
             quiet
-            onOpen={ready}
             trigger="Hold visit"
             title="Keep the agent back?"
             confirm="Hold visit"

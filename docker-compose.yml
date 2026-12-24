@@ -36,7 +36,7 @@ services:
       - WEBHOOK_URL=${WEBHOOK_URL}
       - EXECUTIONS_PROCESS=main
       - N8N_LOG_LEVEL=info
-      - N8N_METRICS=true
+      - N8N_METRICS=false
       - GENERIC_TIMEZONE=Asia/Kolkata
       - TZ=Asia/Kolkata
       - TWILIO_PHONE_NUMBER=${TWILIO_PHONE_NUMBER}
@@ -56,6 +56,7 @@ services:
       - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:5173}
       - PAYMENT_WAIT_SECONDS=${PAYMENT_WAIT_SECONDS:-60}
       - CALL_RETRY_MINUTES=${CALL_RETRY_MINUTES:-120}
+      - CALLING_HOURS=${CALLING_HOURS:-8-19}
       - CASE_ANALYSIS_API_URL=${CASE_ANALYSIS_API_URL:-}
     volumes:
       - n8n_data:/home/node/.n8n
@@ -63,12 +64,14 @@ services:
       postgres:
         condition: service_healthy
 
+  # Optional database screen: docker compose --profile tools up -d pgadmin
   pgadmin:
     image: dpage/pgadmin4:8.6
+    profiles: [tools]
     restart: always
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@collections.local
-      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-}
     ports:
       - "127.0.0.1:5050:80"
     depends_on:
@@ -90,6 +93,8 @@ services:
       TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER}
       WEBHOOK_URL: ${WEBHOOK_URL}
       INTERNAL_WEBHOOK_KEY: ${INTERNAL_WEBHOOK_KEY}
+      DASHBOARD_URL: ${DASHBOARD_URL:-}
+      CALLING_HOURS: ${CALLING_HOURS:-8-19}
     depends_on:
       postgres:
         condition: service_healthy
@@ -97,7 +102,8 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "5173:5173"
+      # This computer only. Set DASHBOARD_BIND=0.0.0.0 to open it from a phone on a network you trust.
+      - "${DASHBOARD_BIND:-127.0.0.1}:5173:5173"
     volumes:
       - ./frontend:/app
       - /app/node_modules

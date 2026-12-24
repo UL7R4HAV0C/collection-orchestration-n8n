@@ -1,4 +1,6 @@
 import {
+  MutationCache,
+  QueryCache,
   QueryClient,
   queryOptions,
   useMutation,
@@ -11,13 +13,22 @@ import { ApiError, post, request } from './client'
 const POLL_MS = 5000
 
 /** 'always' keeps requests failing loudly when the network drops, instead of quietly waiting to send them later. */
-export const createQueryClient = () =>
-  new QueryClient({
+export function createQueryClient() {
+  // A session can end while the page is open. The next refused request brings back the sign-in page.
+  const onError = (error: Error) => {
+    if (error instanceof ApiError && error.status === 401 && client.getQueryData(['me']))
+      client.setQueryData(['me'], null)
+  }
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
     defaultOptions: { queries: { networkMode: 'always' }, mutations: { networkMode: 'always' } },
   })
+  return client
+}
 
 const retry = (count: number, error: Error) =>
-  !(error instanceof ApiError && error.status === 404) && count < 1
+  !(error instanceof ApiError && [401, 404].includes(error.status)) && count < 1
 
 export const casesQuery = queryOptions({
   queryKey: ['cases'],

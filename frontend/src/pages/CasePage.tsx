@@ -26,7 +26,7 @@ export function CasePage() {
             </div>
             <aside className="case-side">
               <NextStep c={c} key={c.case_status} />
-              {c.payment_link_url && !c.field_collected_at && (
+              {c.payment_link_url?.startsWith('https://') && !c.field_collected_at && (
                 <a href={c.payment_link_url} target="_blank" rel="noreferrer">
                   Open the customer's payment link
                 </a>

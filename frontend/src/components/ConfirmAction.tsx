@@ -2,6 +2,8 @@ import { CircleNotch } from '@phosphor-icons/react'
 import { AlertDialog } from 'radix-ui'
 import { type ReactNode, useState } from 'react'
 import { type CaseAction, useCaseAction } from '../api/queries'
+import { useUser } from '../api/session'
+import { can } from '../domain/roles'
 import { ErrorNote } from './States'
 
 interface Props {
@@ -38,6 +40,7 @@ export function ConfirmAction({
 }: Props) {
   const [open, setOpen] = useState(false)
   const mutation = useCaseAction(loanId, action)
+  const user = useUser()
 
   function change(next: boolean) {
     if (mutation.isPending || (next && onOpen && !onOpen())) return
@@ -54,6 +57,8 @@ export function ConfirmAction({
       },
     })
   }
+
+  if (!can(user, action)) return null
 
   return (
     <AlertDialog.Root open={open} onOpenChange={change}>

@@ -849,3 +849,39 @@ td .sub {
     color: var(--ink-soft);
   }
 }
+
+/* Sign-in */
+.who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: var(--text-sm);
+  color: #d5e6e0;
+}
+.who button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.who button:hover {
+  background: var(--green-800);
+}
+.sign-in {
+  display: grid;
+  gap: 1.1rem;
+  max-width: 27rem;
+}
+.sign-in .button {
+  justify-self: start;
+}
+.sign-in .hint {
+  color: var(--ink-soft);
+}

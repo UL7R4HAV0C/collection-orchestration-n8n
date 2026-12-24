@@ -1,15 +1,17 @@
 import { CheckCircle, Phone } from '@phosphor-icons/react'
 import { getRouteApi } from '@tanstack/react-router'
 import { useState } from 'react'
+import { useUser } from '../api/session'
 import { CaseFrame } from '../components/CaseFrame'
 import { ConfirmAction } from '../components/ConfirmAction'
 import { MandateRepair, WhyItFailed } from '../components/Evidence'
+import { RoleNote } from '../components/RoleNote'
 import { Select } from '../components/Select'
 import { Problem } from '../components/States'
-import { nameProblem, useStaffName } from '../components/useStaffName'
 import type { CaseFull } from '../domain/case'
 import { phone } from '../domain/format'
 import { STATUS_LABEL } from '../domain/journey'
+import { can, type User } from '../domain/roles'
 
 const route = getRouteApi('/cases/$loanId/tele')
 const options = (values: string[]) => values.map((value) => ({ value, label: value }))
@@ -18,6 +20,7 @@ const TYPES = options(['E-mandate (net banking)', 'E-mandate (debit card)', 'Phy
 
 export function MandatePage() {
   const { loanId } = route.useParams()
+  const user = useUser()
   return (
     <CaseFrame loanId={loanId} backToCase heading="Set up mandate">
       {(c) => (
@@ -27,7 +30,16 @@ export function MandatePage() {
             <WhyItFailed c={c} />
           </div>
           <div className="decide">
-            {c.case_status === 'REHAB_ALLOCATED' ? <MandateForm c={c} /> : <Settled c={c} />}
+            {c.case_status !== 'REHAB_ALLOCATED' ? (
+              <Settled c={c} />
+            ) : user && can(user, 'submit-emandate') ? (
+              <MandateForm c={c} user={user} />
+            ) : (
+              <section className="board stack">
+                <h2>Agree a new account</h2>
+                <RoleNote action="submit-emandate" />
+              </section>
+            )}
           </div>
         </div>
       )}
@@ -57,8 +69,7 @@ function Settled({ c }: { c: CaseFull }) {
   )
 }
 
-function MandateForm({ c }: { c: CaseFull }) {
-  const [name, setName] = useStaffName()
+function MandateForm({ c, user }: { c: CaseFull; user: User }) {
   const [bank, setBank] = useState('')
   const [type, setType] = useState('E-mandate (net banking)')
   const [digits, setDigits] = useState('')
@@ -69,11 +80,10 @@ function MandateForm({ c }: { c: CaseFull }) {
   const problems = {
     bank: bank ? null : 'Choose the bank for the new mandate.',
     digits: /^\d{4}$/.test(digits) ? null : 'Enter the last 4 digits of the account.',
-    name: nameProblem(name),
   }
   const ready = () => {
     setChecked(true)
-    const first = problems.bank ? 'bank' : problems.digits ? 'digits' : problems.name ? 'caller' : null
+    const first = problems.bank ? 'bank' : problems.digits ? 'digits' : null
     if (first) document.getElementById(first)?.focus()
     return !first
   }
@@ -131,23 +141,11 @@ function MandateForm({ c }: { c: CaseFull }) {
         <label htmlFor="type">Mandate type</label>
         <Select id="type" value={type} options={TYPES} onChange={setType} />
       </div>
-      <div className="field">
-        <label htmlFor="caller">Your name</label>
-        <input
-          id="caller"
-          className="input"
-          autoComplete="name"
-          value={name}
-          aria-invalid={checked && !!problems.name}
-          aria-describedby="caller-problem"
-          onChange={(event) => setName(event.target.value)}
-        />
-        <Problem id="caller-problem">{checked && problems.name}</Problem>
-      </div>
+      <p>The record will show {user.name} as the person who agreed it.</p>
       <ConfirmAction
         loanId={c.loan_id}
         action="submit-emandate"
-        body={{ new_bank: bank, account_last4: digits, mandate_type: type, tele_caller_name: name.trim() }}
+        body={{ new_bank: bank, account_last4: digits, mandate_type: type }}
         onOpen={ready}
         trigger="Submit mandate"
         title="Submit this mandate?"

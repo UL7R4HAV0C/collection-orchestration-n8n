@@ -16,3 +16,17 @@ def client(mock_pool):
             from main import app
             with TestClient(app) as c:
                 yield c, mock_pool
+
+
+@pytest.fixture(autouse=True)
+def signed_in():
+    """Most tests are about something else, so an admin called Vikram is signed in. Call it to change who."""
+    from auth import User, current_user
+    from main import app
+
+    def as_user(role="admin", name="Vikram"):
+        app.dependency_overrides[current_user] = lambda: User(id=1, username="vikram", name=name, role=role)
+
+    as_user()
+    yield as_user
+    app.dependency_overrides.clear()
