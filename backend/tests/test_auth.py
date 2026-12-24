@@ -15,7 +15,7 @@ HEADERS = {"X-Dashboard": "1"}
 PASSWORD = "correct horse battery"
 
 
-def signed_out(scenario):
+def signed_out(scenario, env=None):
     """Runs scenario(http, db) with no test user in place."""
     async def run():
         app.dependency_overrides.clear()
@@ -28,7 +28,7 @@ def signed_out(scenario):
             """)
             await db.execute("INSERT INTO staff_users (id, username, name, role, password_hash) VALUES (1, 'asha', 'Asha Rao', 'viewer', $1)",
                              auth.hash_password(PASSWORD))
-            with patch("auth.get_pool", AsyncMock(return_value=db)):
+            with patch("auth.get_pool", AsyncMock(return_value=db)), patch.dict(os.environ, env or {"DASHBOARD_LOGIN": "on"}):
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", headers=HEADERS) as http:
                     await scenario(http, db)
         finally:
@@ -99,3 +99,23 @@ def test_other_websites_cannot_sign_in():
         http.headers.pop("X-Dashboard")
         assert (await login(http)).status_code == 403
     signed_out(scenario)
+
+
+@pytest.mark.parametrize("env,host,code", [
+    ({"DASHBOARD_LOGIN": "off", "DASHBOARD_BIND": "127.0.0.1"}, "localhost:5173", 200),
+    ({"DASHBOARD_LOGIN": "off", "DASHBOARD_BIND": "0.0.0.0"}, "localhost:5173", 401),
+    ({"DASHBOARD_LOGIN": "off", "DASHBOARD_BIND": "127.0.0.1"}, "evil.test:8010", 401),
+    ({"DASHBOARD_LOGIN": "on", "DASHBOARD_BIND": "127.0.0.1"}, "localhost:5173", 401),
+    ({"DASHBOARD_LOGIN": "", "DASHBOARD_BIND": "127.0.0.1"}, "localhost:5173", 401),
+])
+def test_login_can_only_be_off_on_this_computer(env, host, code):
+    async def scenario(http, db):
+        assert (await http.get("/api/me", headers={"Host": host})).status_code == code
+    signed_out(scenario, env)
+
+
+def test_login_stays_on_through_a_tunnel():
+    async def scenario(http, db):
+        headers = {"Host": "localhost:5173", "X-Forwarded-For": "203.0.113.5"}
+        assert (await http.get("/api/me", headers=headers)).status_code == 401
+    signed_out(scenario, {"DASHBOARD_LOGIN": "off", "DASHBOARD_BIND": "127.0.0.1"})

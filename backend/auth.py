@@ -8,7 +8,7 @@ import time
 from collections import defaultdict, deque
 from typing import Annotated
 
-from fastapi import Cookie, Depends, Header, HTTPException
+from fastapi import Cookie, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from db import get_pool
@@ -87,7 +87,24 @@ async def sign_out(token: str) -> None:
     await pool.execute("DELETE FROM staff_sessions WHERE token_hash = $1", _token_hash(token))
 
 
-async def current_user(collections_session: Annotated[str | None, Cookie()] = None) -> User:
+# Used when the login is switched off. The id 0 tells the dashboard that there is nothing to sign out of.
+LOCAL_USER = User(id=0, username="local", name="Local user", role="admin")
+
+
+def login_is_off(request: Request) -> bool:
+    """DASHBOARD_LOGIN=off works only while the dashboard is closed to the network. The host check stops a
+    website that points its own name at this computer, and tunnels such as ngrok add a forwarded header."""
+    return (
+        os.environ.get("DASHBOARD_LOGIN", "").strip().lower() == "off"
+        and os.environ.get("DASHBOARD_BIND", "127.0.0.1") == "127.0.0.1"
+        and request.url.hostname in ("localhost", "127.0.0.1")
+        and not any(h in request.headers for h in ("x-forwarded-for", "x-forwarded-host", "forwarded"))
+    )
+
+
+async def current_user(request: Request, collections_session: Annotated[str | None, Cookie()] = None) -> User:
+    if login_is_off(request):
+        return LOCAL_USER
     if collections_session:
         pool = await get_pool()
         row = await pool.fetchrow(

@@ -109,6 +109,9 @@ docker compose exec backend python manage_users.py add <username> --name "<Full 
 It asks for a password (12 characters or more). Other roles: `supervisor`, `tele_caller`, `viewer`. The same script has
 `list`, `password`, `disable` and `enable`. A login lasts 12 hours.
 
+Working alone on your own computer? Set `DASHBOARD_LOGIN=off` in `.env`, run `docker compose up -d` and skip this step. It is
+ignored as soon as the dashboard is open to the network.
+
 The dashboard listens on this computer only. To open approval links from a phone, set `DASHBOARD_BIND=0.0.0.0` and `DASHBOARD_URL`
 in `.env` and run `docker compose up -d`. Do that only on a network you trust.
 

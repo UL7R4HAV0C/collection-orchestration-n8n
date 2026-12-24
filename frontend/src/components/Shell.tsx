@@ -86,9 +86,12 @@ function SignedIn({ user }: { user: User }) {
           <span>
             {user.name}, {ROLE_LABEL[user.role].toLowerCase()}
           </span>
-          <button type="button" onClick={() => signOut.mutate()} disabled={signOut.isPending}>
-            <SignOut size={20} weight="bold" aria-hidden /> Sign out
-          </button>
+          {/* id 0: the login is switched off on this computer */}
+          {user.id !== 0 && (
+            <button type="button" onClick={() => signOut.mutate()} disabled={signOut.isPending}>
+              <SignOut size={20} weight="bold" aria-hidden /> Sign out
+            </button>
+          )}
           {signOut.isError && <span role="alert">Could not sign out. Try again.</span>}
         </div>
       </header>
