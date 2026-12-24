@@ -3,6 +3,13 @@
 **Branch:** `main`  
 **For:** Review and input from all collaborators before implementation
 
+> **Historical document (May 2026).** The n8n workflows were repaired in December 2026 (spec:
+> `docs/superpowers/specs/2026-12-23-workflow-repair-design.md`). What this file says about `GET` approval links
+> (`supervisor-approve`, `field-collected`, `emandate-submitted` with query values), n8n Variables (`$vars.WEBHOOK_URL`,
+> `$vars.CASE_ANALYSIS_API_URL`) and the `RecordingUrl = "mock"` shortcut is no longer how it works. Those webhooks are now
+> `POST` with JSON and an `x-internal-key` header, settings come from container environment variables, the mock path is gone,
+> and the human steps are driven from the dashboard. For the current design read the spec and `README.md`.
+
 Each item below is either a technical decision that needs a second opinion, a known limitation with multiple fix options, or a design question that affects the demo.
 
 ---

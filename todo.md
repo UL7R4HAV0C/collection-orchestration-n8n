@@ -1,6 +1,11 @@
 # Collections Orchestration — Project Roadmap & TODO
 
 > This file is the single source of truth for what has been built, what needs doing, and where everything lives.
+>
+> **Note (2026-12-23):** the n8n workflows were repaired to the spec in `docs/superpowers/specs/2026-12-23-workflow-repair-design.md`
+> (parameterised SQL, checked webhooks, `case_events` log, no n8n Variables). The sections below that describe curl steps,
+> `GET` approval links, `$vars` and manual placeholder replacement are history from May 2026 and no longer how it works.
+> For setup use `SETUP.md`.
 
 ---
 
@@ -52,7 +57,7 @@ n8n/workflows/*.json             ← The built artifacts
 
 | Step | Result |
 |---|---|
-| Voice bot call placed (Twilio outbound) | ✅ Real call received on +910000000000 |
+| Voice bot call placed (Twilio outbound) | ✅ Real call received on a test phone |
 | TwiML served via POST webhook (Polly/Alice) | ✅ Fixed GET→POST; "E M I" pronunciation correct |
 | Customer recording (post-beep only) | ✅ `<Record recordingStatusCallback>` — no IVR bleed |
 | Sarvam AI Saaras v3 transcription | ✅ Code node with manual multipart; Hindi+English |
@@ -92,11 +97,7 @@ docker compose up -d
 ngrok http 5679
 ```
 
-Update `WEBHOOK_URL` in n8n UI → Settings → Variables if ngrok URL changed, then:
-
-```
-PowerShell: python scripts/activate_workflows.py
-```
+If the ngrok URL changed: `python scripts/update_ngrok_url.py <url>`, then `docker compose up -d n8n backend`.
 
 ### Reset demo case for fresh voice bot test
 
@@ -172,21 +173,12 @@ docker compose exec postgres psql -U n8n -d n8n -c "UPDATE case_state SET case_s
 
 These must be done in the n8n UI before activating any workflow:
 
-### Credentials (Settings → Credentials)
-- Reassign `Collections Postgres` to all Postgres nodes (credential IDs are placeholder `"1"`)
-- Reassign `Collections Twilio` to all Twilio nodes (placeholder `"2"`)
-- Reassign `Collections Razorpay` to all Razorpay nodes (placeholder `"3"`)
-- Reassign `Voice Bot API (Sarvam AI)` to all Sarvam AI nodes (placeholder `"4"`)
-- Reassign `Collections AWS` to all AWS Textract/Bedrock/S3 nodes (placeholder `"5"`)
-
-### Placeholder values (open each workflow in n8n UI)
-| Placeholder | Replace with | Workflow(s) |
-|---|---|---|
-| `REPLACE_WITH_TWILIO_NUMBER` | Your Twilio Indian number (e.g. `+919XXXXXXXXX`) | All voice/SMS workflows |
-| `REPLACE_WITH_TWILIO_WHATSAPP_NUMBER` | Your Twilio WhatsApp number (e.g. `+14155238886`) | wf_field_collection, wf_next_cycle_monitor |
-| `REPLACE_WITH_SUPERVISOR_PHONE` | Supervisor's WhatsApp number | wf_field_recommend |
-| `REPLACE_WITH_TELE_CALLER_PHONE` | Anjali's phone number | wf_tele_rehab |
-| `REPLACE_WITH_BUCKET_NAME` | Your S3 bucket name | wf_ocr_screenshot (2 occurrences) |
+### Credentials and settings
+- Credentials are created and wired by `python scripts/setup_n8n.py` (see `SETUP.md`). Nothing to reassign by hand.
+- Placeholders such as `REPLACE_WITH_TWILIO_NUMBER` no longer exist. Phone numbers, the dashboard URL and timings are
+  environment variables of the n8n container, set in `.env`: `TWILIO_PHONE_NUMBER`, `TWILIO_WHATSAPP_NUMBER`,
+  `SUPERVISOR_PHONE`, `TELE_CALLER_PHONE`, `FIELD_AGENT_PHONE`, `DASHBOARD_URL`, `PAYMENT_WAIT_SECONDS`, `CALL_RETRY_MINUTES`,
+  `INTERNAL_WEBHOOK_KEY`. An empty staff number means that message is skipped and logged, never sent to the customer.
 
 ### AWS Bedrock
 - Enable model `global.anthropic.claude-sonnet-4-6` in AWS Console → Bedrock → Model access → ap-south-1
@@ -195,48 +187,25 @@ These must be done in the n8n UI before activating any workflow:
 
 ## 🧪 End-to-End Test Sequence
 
-Reset Prem Kumar's case, then fire these curl commands in order:
+The journey now runs without curl: every step is either a signed Twilio callback or a call the dashboard backend makes to
+a checked n8n webhook (`POST /webhook/<path>` with JSON and the `x-internal-key` header). The acceptance run is described
+under "Done when" in `docs/superpowers/specs/2026-12-23-workflow-repair-design.md`.
+
+To reset one demo case before a run:
 
 ```bash
-# 0. Reset
-docker compose exec postgres psql -U n8n -d n8n -c \
-  "DELETE FROM case_state WHERE loan_id='LOAN-PK-2024-001';"
-
-# 1. Trigger bounce (Step 4)
-curl -X POST https://YOUR_NGROK_URL/webhook/nach-bounce \
-  -H "Content-Type: application/json" \
-  -d '{"loan_id":"LOAN-PK-2024-001","return_code":"RTRN-005","return_reason":"Technical failure","amount":12400}'
-
-# 2. Simulate voice outcome (Step 5)
-curl -X POST https://YOUR_NGROK_URL/webhook/voice-outcome \
-  -H "Content-Type: application/json" \
-  -d '{"loan_id":"LOAN-PK-2024-001","transcript":"My bank account has been seized","RecordingUrl":"mock","CustomField":"{\"loan_id\":\"LOAN-PK-2024-001\"}"}'
-
-# 3. Simulate WhatsApp screenshot (Step 6)
-# Requires real Twilio WhatsApp inbound or mock with MediaUrl0
-
-# 4. Trigger field recommend manually in n8n UI with {"loan_id":"LOAN-PK-2024-001"}
-# Then open supervisor approval URL from SMS → click approve
-
-# 5. Simulate field collected (Step 8)
-curl -X POST "https://YOUR_NGROK_URL/webhook-waiting/field-collected-LOAN-PK-2024-001" \
-  -H "Content-Type: application/json" -d '{"collected":true}'
-
-# 6. Simulate e-mandate done (Step 10)
-curl -X POST "https://YOUR_NGROK_URL/webhook-waiting/emandate-LOAN-PK-2024-001" \
-  -H "Content-Type: application/json" \
-  -d '{"new_bank":"ICICI","account_last4":"4721","mandate_type":"E-mandate (net banking)","tele_caller_name":"Anjali"}'
-
-# 7. Simulate NACH success (Step 13)
-curl -X POST https://YOUR_NGROK_URL/webhook/nach-success \
-  -H "Content-Type: application/json" \
-  -d '{"loan_id":"LOAN-PK-2024-001","status":"SUCCESS","amount":12400,"account_last4":"4721"}'
-
-# Final check
-docker compose exec postgres psql -U n8n -d n8n -c \
-  "SELECT loan_id, case_status, risk_priority, delinquency_flag, ai_resolution_path, new_nach_bank, case_closed_at FROM case_state WHERE loan_id='LOAN-PK-2024-001';"
-# Expected: case_status=CLOSED, risk_priority=NORMAL, delinquency_flag=false
+# Git Bash
+docker compose exec postgres psql -U n8n -d n8n -c "DELETE FROM case_state WHERE loan_id='LOAN-PK-2024-001';"
 ```
+
+To check the result:
+
+```bash
+docker compose exec postgres psql -U n8n -d n8n -c "SELECT loan_id, case_status, risk_priority, delinquency_flag, ai_resolution_path, new_nach_bank, case_closed_at FROM case_state WHERE loan_id='LOAN-PK-2024-001';"
+docker compose exec postgres psql -U n8n -d n8n -c "SELECT kind, ok, detail, created_at FROM case_events WHERE loan_id='LOAN-PK-2024-001' ORDER BY id;"
+```
+
+Expected at the end: `case_status=CLOSED`, `risk_priority=NORMAL`, `delinquency_flag=false`.
 
 ---
 
@@ -375,11 +344,11 @@ Gaps found during live E2E demo. Prioritised — fix critical ones before next i
 ---
 
 #### Gap 9 — ngrok URL must be updated in 3 places on every restart
-**Problem:** Each ngrok restart requires updating: (1) n8n Variables → WEBHOOK_URL, (2) Twilio sandbox inbound URL, (3) Razorpay webhook URL. Easy to forget one and break the demo.
+**Problem:** Each ngrok restart requires updating: (1) `WEBHOOK_URL` in `.env`, (2) Twilio sandbox inbound URL, (3) Razorpay webhook URL. Easy to forget one and break the demo.
 
 **Fix (demo):** Write a `scripts/update_ngrok_url.py` script that takes the new URL and updates all three in one shot.
 
-- [ ] Script: accept ngrok URL arg, update n8n variable via API, print Twilio + Razorpay manual steps
+- [x] Script: `scripts/update_ngrok_url.py <url>` updates `WEBHOOK_URL` in `.env`, names the containers to recreate, prints the Twilio + Razorpay manual steps
 
 ---
 

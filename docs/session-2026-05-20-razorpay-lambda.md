@@ -1,4 +1,9 @@
 # Session Log — 2026-05-20
+
+> **Historical log (May 2026).** n8n Variables (`$vars`), `GET` approval links and the curl sequence below were replaced in the
+> December 2026 workflow repair: settings are now container environment variables and webhooks need the `x-internal-key`
+> header. See `SETUP.md` and `docs/superpowers/specs/2026-12-23-workflow-repair-design.md`.
+
 **Branch:** `main`  
 **Scope:** Razorpay payment links (Issue #3), Lambda Bedrock proxy (Issue #1), demo phone configuration, n8n sandbox fixes, partial E2E verification.
 
@@ -73,7 +78,7 @@ Bounce detection flow end-to-end: received real Twilio SMS with `rzp.io/...` pay
 ## 4. Demo Phone Configuration
 
 ### Problem
-`+919876543210` was hardcoded in `postgres/init/03_seed.sql`. All SMS/voice went to a fake number.
+a fake placeholder number was hardcoded in `postgres/init/03_seed.sql`. All SMS/voice went to a fake number.
 
 ### Fix
 - Added `DEMO_CUSTOMER_PHONE` to `.env.example` and `.env`
