@@ -14,22 +14,21 @@ import sys
 import urllib.request
 import urllib.error
 
-N8N_URL = "http://localhost:5679"
+N8N_URL = os.environ.get("N8N_URL", "http://localhost:5679")
 
-# Activation order matters — sub-workflows must be active before callers
+# Activation order matters: a workflow can only be published after the ones it calls.
 ACTIVATION_ORDER = [
-    # Leaf workflows first (no sub-workflow dependencies)
+    "wf_next_cycle_monitor",       # no calls
+    "wf_tele_rehab",               # calls next_cycle_monitor
+    "wf_case_analysis",            # calls tele_rehab
+    "wf_field_collection",         # calls case_analysis
+    "wf_field_recommend",          # calls field_collection
+    "wf_ocr_screenshot",           # calls field_recommend
+    "wf_voice_bot_bounce",         # calls field_recommend
+    "Orchestrator \u2014 Collections",  # calls the workflows above
+    "wf_bounce_detection",         # calls the orchestrator
     "wf_pre_due_sms",
     "wf_pre_due_voice",
-    "wf_bounce_detection",
-    "wf_voice_bot_bounce",
-    "wf_ocr_screenshot",
-    "wf_next_cycle_monitor",
-    "wf_tele_rehab",        # called by wf_case_analysis
-    "wf_case_analysis",     # called by wf_field_collection
-    "wf_field_collection",  # called by wf_field_recommend
-    "wf_field_recommend",   # called by Orchestrator
-    "Orchestrator — Collections",  # last
 ]
 
 
@@ -69,7 +68,7 @@ def main():
     api_key = load_api_key()
 
     # Fetch all workflows
-    resp, err = api_request("GET", "/api/v1/workflows?limit=100", api_key=api_key)
+    resp, err = api_request("GET", "/api/v1/workflows?limit=250", api_key=api_key)
     if err:
         print(f"ERROR: {err}")
         sys.exit(1)
@@ -84,18 +83,26 @@ def main():
     remaining = [w["name"] for w in items if w["name"] not in ACTIVATION_ORDER]
     to_activate = ordered + remaining
 
-    for name in to_activate:
-        wf_id = name_to_id.get(name)
-        if not wf_id:
-            print(f"  ⚠️  {name} — not found in n8n, skipping")
-            continue
+    # A workflow we expect but n8n does not have counts as a failure too.
+    missing = [n for n in ACTIVATION_ORDER if n not in name_to_id]
+    failed = []
 
+    for name in to_activate:
+        wf_id = name_to_id[name]
         _, err = api_request("POST", f"/api/v1/workflows/{wf_id}/activate", api_key=api_key)
         if err:
             print(f"  ✗  {name} — {err}")
+            failed.append(name)
         else:
             print(f"  ✓  {name}")
 
+    for name in missing:
+        print(f"  ✗  {name} — not found in n8n (import it first: bash n8n/import.sh)")
+
+    problems = len(failed) + len(missing)
+    if problems:
+        print(f"\n{problems} workflow(s) are not active.")
+        sys.exit(1)
     print("\nDone. All workflows published and active.")
 
 

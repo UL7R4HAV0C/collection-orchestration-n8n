@@ -333,8 +333,9 @@ def main():
     print(f'Rollback OCR analysis:   set OCR_PROMPT_VERSION={ocr_ver} in Lambda env vars')
     print()
     print('Then:')
-    print('  1. Set CASE_ANALYSIS_API_URL in n8n Settings -> Variables')
-    print('  2. PowerShell: python scripts/setup_n8n.py')
+    print('  1. Put CASE_ANALYSIS_API_URL and CASE_ANALYSIS_API_KEY in .env')
+    print('  2. docker compose up -d n8n   (n8n reads the URL from its environment)')
+    print('  3. python scripts/setup_n8n.py   (creates the Case Analysis API Key credential)')
 
 
 if __name__ == '__main__':

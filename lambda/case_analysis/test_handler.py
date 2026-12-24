@@ -1,101 +1,137 @@
+"""Unit tests for the case-analysis Lambda. Nothing here calls AWS: boto3 clients are
+replaced before the handler is imported, and Bedrock replies are faked per test."""
 import json
+import os
 import sys
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
-# Patch boto3.client before importing handler to intercept module-level client creation
-with patch('boto3.client') as mock_boto3_client:
-    mock_boto3_client.return_value = MagicMock()
-    sys.path.insert(0, '.')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+with patch('boto3.client') as _mock_boto3_client:
+    _mock_boto3_client.return_value = MagicMock()
+    import handler
     from handler import lambda_handler
 
+PROMPTS = {
+    'case_analysis': ('You are an analyst.', '## Case Data\nLoan {{loan_id}} reason {{reason_code}}'),
+    'voice_analysis': ('You classify calls.', '## Input\n{{loan_id}} {{transcript}}'),
+    'ocr_analysis': ('You read screenshots.', '## Input\n{{loan_id}} {{ocr_text}}'),
+}
 
-def _make_event(body_dict):
-    return {'body': json.dumps(body_dict)}
+
+def _event(body):
+    return {'body': json.dumps(body)}
 
 
-def _bedrock_response(content_text):
-    mock_body = MagicMock()
-    mock_body.read.return_value = json.dumps(
-        {'content': [{'type': 'text', 'text': content_text}]}
-    ).encode()
-    return {'body': mock_body}
+def _converse_reply(text):
+    return {'output': {'message': {'content': [{'text': text}]}}}
 
 
 class TestLambdaHandler(unittest.TestCase):
 
-    @patch('handler._client')
-    def test_success_returns_structured_fields(self, mock_client):
-        ai_output = json.dumps({
+    def setUp(self):
+        p = patch.dict(handler._PROMPTS, PROMPTS, clear=True)
+        p.start()
+        self.addCleanup(p.stop)
+        b = patch.object(handler, '_bedrock')
+        self.bedrock = b.start()
+        self.addCleanup(b.stop)
+
+    def test_case_analysis_returns_structured_fields(self):
+        self.bedrock.converse.return_value = _converse_reply(json.dumps({
             'resolution_path': 'NACH_REREGISTER',
             'case_summary': 'Account seized by court.',
-            'tele_brief': 'Re-register NACH on ICICI.',
-            'priority': 'HIGH'
-        })
-        mock_client.invoke_model.return_value = _bedrock_response(ai_output)
-
-        response = lambda_handler(_make_event({
-            'loan_id': 'LOAN-PK-2024-001',
-            'system_prompt': 'You are an analyst.',
-            'user_prompt': 'Analyze this case.'
-        }), None)
-
-        body = json.loads(response['body'])
-        self.assertEqual(response['statusCode'], 200)
-        self.assertEqual(body['loan_id'], 'LOAN-PK-2024-001')
+            'tele_brief': 'Re-register NACH on a new account.',
+            'priority': 'HIGH',
+        }))
+        r = lambda_handler(_event({'loan_id': 'LOAN-TEST-001', 'reason_code': 'ACCOUNT_FROZEN'}), None)
+        body = json.loads(r['body'])
+        self.assertEqual(r['statusCode'], 200)
+        self.assertEqual(body['loan_id'], 'LOAN-TEST-001')
         self.assertEqual(body['ai_resolution_path'], 'NACH_REREGISTER')
         self.assertEqual(body['ai_case_summary'], 'Account seized by court.')
-        self.assertEqual(body['tele_brief'], 'Re-register NACH on ICICI.')
+        self.assertEqual(body['tele_brief'], 'Re-register NACH on a new account.')
         self.assertEqual(body['priority'], 'HIGH')
 
-    @patch('handler._client')
-    def test_invalid_json_from_bedrock_uses_fallback(self, mock_client):
-        mock_client.invoke_model.return_value = _bedrock_response('not valid json {{')
+    def test_prompt_is_filled_with_case_data(self):
+        self.bedrock.converse.return_value = _converse_reply('{}')
+        lambda_handler(_event({'loan_id': 'LOAN-TEST-002', 'reason_code': 'LOST_JOB'}), None)
+        sent = self.bedrock.converse.call_args.kwargs['messages'][0]['content'][0]['text']
+        self.assertIn('Loan LOAN-TEST-002 reason LOST_JOB', sent)
 
-        response = lambda_handler(_make_event({
-            'loan_id': 'LOAN-001',
-            'system_prompt': 'sys',
-            'user_prompt': 'usr'
-        }), None)
+    def test_json_inside_code_fence_is_parsed(self):
+        self.bedrock.converse.return_value = _converse_reply(
+            '```json\n{"resolution_path": "FIELD_VISIT", "case_summary": "s", "tele_brief": "b", "priority": "LOW"}\n```')
+        body = json.loads(lambda_handler(_event({'loan_id': 'L1'}), None)['body'])
+        self.assertEqual(body['ai_resolution_path'], 'FIELD_VISIT')
+        self.assertEqual(body['priority'], 'LOW')
 
-        body = json.loads(response['body'])
-        self.assertEqual(response['statusCode'], 200)
-        self.assertEqual(body['ai_resolution_path'], 'NACH_REREGISTER')
+    def test_unparseable_reply_falls_back_to_manual_review(self):
+        self.bedrock.converse.return_value = _converse_reply('not valid json {{')
+        r = lambda_handler(_event({'loan_id': 'L1'}), None)
+        body = json.loads(r['body'])
+        self.assertEqual(r['statusCode'], 200)
+        self.assertEqual(body['ai_resolution_path'], 'MANUAL_REVIEW')
         self.assertIn('not valid json', body['ai_case_summary'])
         self.assertEqual(body['priority'], 'MEDIUM')
 
-    @patch('handler._client')
-    def test_bedrock_exception_returns_500(self, mock_client):
-        mock_client.invoke_model.side_effect = Exception('Throttled')
+    def test_missing_fields_in_reply_get_safe_defaults(self):
+        self.bedrock.converse.return_value = _converse_reply('{}')
+        body = json.loads(lambda_handler(_event({'loan_id': 'L1'}), None)['body'])
+        self.assertEqual(body['ai_resolution_path'], 'MANUAL_REVIEW')
+        self.assertEqual(body['priority'], 'MEDIUM')
 
-        response = lambda_handler(_make_event({
-            'loan_id': 'LOAN-001',
-            'system_prompt': 'sys',
-            'user_prompt': 'usr'
-        }), None)
+    def test_bedrock_exception_returns_500(self):
+        self.bedrock.converse.side_effect = Exception('Throttled')
+        r = lambda_handler(_event({'loan_id': 'L1'}), None)
+        self.assertEqual(r['statusCode'], 500)
+        self.assertIn('Throttled', json.loads(r['body'])['error'])
 
-        self.assertEqual(response['statusCode'], 500)
-        body = json.loads(response['body'])
-        self.assertIn('Throttled', body['error'])
+    def test_prompt_not_loaded_returns_500(self):
+        with patch.dict(handler._PROMPTS, {}, clear=True):
+            r = lambda_handler(_event({'loan_id': 'L1'}), None)
+        self.assertEqual(r['statusCode'], 500)
+        self.assertIn('not loaded', json.loads(r['body'])['error'])
 
-    def test_missing_required_field_returns_400(self):
-        response = lambda_handler(_make_event({'loan_id': 'LOAN-001'}), None)
+    def test_voice_analysis_route(self):
+        self.bedrock.converse.return_value = _converse_reply(json.dumps(
+            {'reason_code': 'SALARY_DELAY', 'confidence': 'HIGH', 'explanation': 'Salary came late.'}))
+        r = lambda_handler(_event({'loan_id': 'L1', 'prompt_name': 'voice_analysis',
+                                   'transcript': 'my salary is late', 'recording_url': 'mock'}), None)
+        body = json.loads(r['body'])
+        self.assertEqual(r['statusCode'], 200)
+        self.assertEqual(body['reason_code'], 'SALARY_DELAY')
+        self.assertEqual(body['s3_url'], '')
+        self.assertEqual(body['transcript'], 'my salary is late')
 
-        self.assertEqual(response['statusCode'], 400)
-        body = json.loads(response['body'])
-        self.assertIn('error', body)
+    def test_voice_analysis_fallback_is_unknown(self):
+        self.bedrock.converse.return_value = _converse_reply('garbled')
+        body = json.loads(lambda_handler(_event({'loan_id': 'L1', 'prompt_name': 'voice_analysis'}), None)['body'])
+        self.assertEqual(body['reason_code'], 'UNKNOWN')
+        self.assertEqual(body['confidence'], 'LOW')
+
+    def test_ocr_analysis_route(self):
+        self.bedrock.converse.return_value = _converse_reply(json.dumps(
+            {'bank_name': 'HDFC', 'error_classification': 'Insufficient funds', 'confidence': 0.9, 'explanation': 'x'}))
+        r = lambda_handler(_event({'loan_id': 'L1', 'prompt_name': 'ocr_analysis', 'ocr_text': 'debit failed'}), None)
+        body = json.loads(r['body'])
+        self.assertEqual(body['ocr_bank_detected'], 'HDFC')
+        self.assertEqual(body['ocr_confidence'], 0.9)
+
+    def test_missing_loan_id_returns_400(self):
+        r = lambda_handler(_event({'reason_code': 'X'}), None)
+        self.assertEqual(r['statusCode'], 400)
+        self.assertIn('error', json.loads(r['body']))
 
     def test_invalid_json_body_returns_400(self):
-        response = lambda_handler({'body': 'not valid json at all'}, None)
-        self.assertEqual(response['statusCode'], 400)
-        body = json.loads(response['body'])
-        self.assertIn('error', body)
+        r = lambda_handler({'body': 'not valid json at all'}, None)
+        self.assertEqual(r['statusCode'], 400)
 
     def test_missing_body_key_returns_400(self):
-        response = lambda_handler({}, None)
-        self.assertEqual(response['statusCode'], 400)
-        body = json.loads(response['body'])
-        self.assertIn('error', body)
+        r = lambda_handler({}, None)
+        self.assertEqual(r['statusCode'], 400)
+        self.bedrock.converse.assert_not_called()
 
 
 if __name__ == '__main__':

@@ -1,12 +1,20 @@
 """
-Seed demo cases into case_state (and loan_accounts) for dashboard demo.
-Same phone number as Prem Kumar (+910000000000), different loan IDs / customers.
+Seed demo cases into case_state (and loan_accounts) for the dashboard demo.
 
-Run from project root (PowerShell):
+Each case gets its own dummy phone number (+9100000000xx), so no case shares a
+number with another and none is a real person. Replace them in the database
+if you want a real phone to receive messages.
+
+The database password comes from the environment, never from this file:
+    set -a; . ./.env; set +a          (Git Bash / WSL)
     python scripts/seed_demo_cases.py
 
-Inserts 8 cases spread across all pipeline stages.
-Pass --reset to delete seeded cases before reinserting.
+Inserts 8 cases spread across all pipeline stages. A loan that already has a
+case is skipped, so running it twice does not duplicate anything.
+Pass --reset to delete the seeded loans first and insert them again.
+
+Optional environment: POSTGRES_USER (default n8n), POSTGRES_HOST (localhost),
+POSTGRES_PORT (5433, the port docker-compose publishes).
 """
 
 import os
@@ -15,15 +23,27 @@ import argparse
 import psycopg2
 from datetime import datetime, timedelta, timezone
 
-DB = {
-    "host": "localhost",
-    "port": 5433,
-    "dbname": "n8n",
-    "user": "n8n",
-    "password": os.environ["POSTGRES_PASSWORD"],
-}
 
-PHONE = "+910000000000"  # keep demo number
+
+def db_settings():
+    password = os.environ.get("POSTGRES_PASSWORD")
+    if not password:
+        print("POSTGRES_PASSWORD is not set in the environment.")
+        print("Load it from .env first:  set -a; . ./.env; set +a")
+        sys.exit(1)
+    return {
+        "host": os.environ.get("POSTGRES_HOST", "localhost"),
+        "port": int(os.environ.get("POSTGRES_PORT", "5433")),
+        "dbname": "n8n",
+        "user": os.environ.get("POSTGRES_USER", "n8n"),
+        "password": password,
+    }
+
+
+def phone_for(index):
+    """Dummy number, one per demo case: +910000000020, +910000000021, ..."""
+    return f"+9100000000{20 + index:02d}"
+
 
 NOW = datetime.now(timezone.utc)
 
@@ -200,8 +220,19 @@ def seed(conn):
     cur = conn.cursor()
     inserted = 0
 
-    for c in CASES:
+    skipped = 0
+
+    for index, c in enumerate(CASES):
         loan_id = c["loan_id"]
+        phone = phone_for(index)
+
+        # One case per loan: due dates are relative to today, so the unique
+        # (loan_id, emi_due_date) index would not stop a second run from duplicating.
+        cur.execute("SELECT 1 FROM case_state WHERE loan_id = %s", (loan_id,))
+        if cur.fetchone():
+            skipped += 1
+            print(f"  - {loan_id}  already has a case, skipped")
+            continue
 
         # loan_accounts row
         cur.execute("""
@@ -210,7 +241,7 @@ def seed(conn):
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (loan_id) DO NOTHING
         """, (
-            loan_id, c["customer_name"], PHONE, PHONE,
+            loan_id, c["customer_name"], phone, phone,
             c["emi_amount"], c["emi_due_date"],
             c.get("nach_bank", "HDFC"), c.get("nach_account_last4", "0000"),
         ))
@@ -233,11 +264,9 @@ def seed(conn):
                 %s,%s,%s,%s,%s,%s,%s,%s,%s,
                 %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
             )
-            ON CONFLICT (loan_id, emi_due_date) DO UPDATE SET
-                case_status = EXCLUDED.case_status,
-                updated_at = now()
+            ON CONFLICT (loan_id, emi_due_date) DO NOTHING
         """, (
-            loan_id, c["customer_name"], PHONE, PHONE,
+            loan_id, c["customer_name"], phone, phone,
             c["emi_amount"], c["emi_due_date"],
             c["case_status"], STATUS_PHASE.get(c["case_status"], 1),
             c.get("risk_priority", "NORMAL"),
@@ -260,11 +289,14 @@ def seed(conn):
 
     conn.commit()
     cur.close()
-    print(f"\nInserted / updated {inserted} cases.")
+    print(f"\nInserted {inserted} cases, skipped {skipped} that already existed.")
 
 
 def reset(conn):
     cur = conn.cursor()
+    cur.execute("SELECT to_regclass('case_events')")
+    if cur.fetchone()[0]:
+        cur.execute("DELETE FROM case_events WHERE loan_id = ANY(%s)", (SEEDED_IDS,))
     cur.execute("DELETE FROM case_state WHERE loan_id = ANY(%s)", (SEEDED_IDS,))
     cur.execute("DELETE FROM loan_accounts WHERE loan_id = ANY(%s)", (SEEDED_IDS,))
     conn.commit()
@@ -278,7 +310,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     try:
-        conn = psycopg2.connect(**DB)
+        conn = psycopg2.connect(**db_settings())
     except Exception as e:
         print(f"DB connection failed: {e}")
         print("Make sure Docker is running and postgres is on port 5433.")
